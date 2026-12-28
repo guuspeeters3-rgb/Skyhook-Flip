@@ -1,0 +1,3980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SKYHOOK FLIP</title>
+  <!-- Poki SDK v2 (safely guarded if offline or standalone) -->
+  <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js" async></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      max-width: 100%;
+      max-height: 100%;
+      overflow: hidden;
+      background: #060913;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #f8fafc;
+    }
+
+    /* CANVAS ISOLATION: pointer-events enabled ONLY during active gameplay */
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+      pointer-events: none;
+    }
+
+    #gameCanvas.playing {
+      pointer-events: auto;
+    }
+
+    /* FAIL-SAFE BUTTON & CARD INTERACTIVITY */
+    button,
+    .lvl-card,
+    .skin-card {
+      position: relative;
+      z-index: 101;
+      cursor: pointer;
+      pointer-events: auto !important;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      font-family: inherit;
+    }
+
+    button {
+      min-height: 44px;
+    }
+
+    button *,
+    .lvl-card *,
+    .skin-card *,
+    button::before,
+    button::after,
+    .lvl-card::before,
+    .lvl-card::after,
+    .skin-card::before,
+    .skin-card::after,
+    .overlay::before,
+    .overlay::after,
+    .modal-overlay::before,
+    .modal-overlay::after {
+      pointer-events: none !important;
+    }
+
+    .hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    /* SAFE-AREA TOP HUD (GUARANTEED 100% INSIDE VIEWPORT ON 360px+ SCREENS) */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      width: 100%;
+      max-width: 100vw;
+      padding-top: max(12px, env(safe-area-inset-top));
+      padding-left: max(12px, env(safe-area-inset-left));
+      padding-right: max(12px, env(safe-area-inset-right));
+      padding-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: clamp(4px, 1.4vw, 8px);
+      z-index: 50;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: clamp(4px, 1.4vw, 8px);
+      min-width: 0;
+      pointer-events: none;
+    }
+
+    .hud-pill {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      padding: 6px clamp(7px, 2vw, 12px);
+      font-weight: 800;
+      font-size: clamp(0.68rem, 2.7vw, 0.78rem);
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+      white-space: nowrap;
+      flex-shrink: 1;
+      min-width: 0;
+    }
+
+    .hud-btn {
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(255, 255, 255, 0.26);
+      color: #f8fafc;
+      border-radius: 12px;
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.05rem;
+      font-weight: 800;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+      transition: transform 0.1s ease;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* MAIN MENU DEDICATED TOP-RIGHT SOUND BUTTON (SAFE-AREA PADDED) */
+    #btnMenuCornerMute {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      right: max(16px, env(safe-area-inset-right));
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      color: #f8fafc;
+      font-size: 1.1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      z-index: 105;
+      flex-shrink: 0;
+    }
+
+    #btnMenuCornerMute:active {
+      transform: scale(0.92);
+    }
+
+    /* NON-BLOCKING GAMEPLAY BANNERS */
+    #bannerOverlay {
+      position: fixed;
+      top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(251, 191, 36, 0.75);
+      color: #fde68a;
+      font-weight: 900;
+      font-size: clamp(0.68rem, 2.6vw, 0.76rem);
+      padding: 6px 14px;
+      border-radius: 999px;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+      letter-spacing: 0.03em;
+      pointer-events: none;
+      z-index: 12;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #comboBanner {
+      position: fixed;
+      top: calc(max(12px, env(safe-area-inset-top)) + 90px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      color: #fff;
+      font-weight: 900;
+      font-size: clamp(0.76rem, 3vw, 0.86rem);
+      padding: 5px 15px;
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.45);
+      letter-spacing: 0.05em;
+      pointer-events: none;
+      z-index: 12;
+      white-space: nowrap;
+    }
+
+    #skipAdWrap {
+      position: fixed;
+      top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+      right: max(12px, env(safe-area-inset-right));
+      z-index: 55;
+      pointer-events: none;
+    }
+
+    .btn-skip-ad {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #fff;
+      border: 1.5px solid #fde68a;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-weight: 900;
+      font-size: clamp(0.68rem, 2.6vw, 0.76rem);
+      letter-spacing: 0.03em;
+      box-shadow: 0 6px 18px rgba(245, 158, 11, 0.45);
+      white-space: nowrap;
+    }
+
+    #controlHint {
+      position: fixed;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.88);
+      border: 1.5px solid rgba(56, 189, 248, 0.52);
+      border-radius: 999px;
+      padding: 8px 15px;
+      font-size: clamp(0.68rem, 2.6vw, 0.76rem);
+      font-weight: 800;
+      color: #f8fafc;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+      z-index: 12;
+    }
+
+    /* SCREEN & MODAL OVERLAYS */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 10, 22, 0.54);
+      backdrop-filter: blur(6px);
+      z-index: 100;
+      pointer-events: auto;
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(7, 11, 20, 0.7);
+      backdrop-filter: blur(6px);
+      z-index: 120;
+      pointer-events: auto;
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+
+    .panel {
+      position: relative;
+      z-index: 101;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(9, 14, 28, 0.98) 100%);
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      border-radius: 24px;
+      padding: clamp(16px, 4vw, 22px) clamp(14px, 4vw, 20px);
+      width: 100%;
+      max-width: 500px;
+      max-height: calc(100dvh - max(32px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+      overflow-y: auto;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+      pointer-events: auto;
+    }
+
+    .game-title {
+      font-size: clamp(1.85rem, 6vw, 2.8rem);
+      font-weight: 950;
+      letter-spacing: 0.04em;
+      line-height: 1.05;
+      background: linear-gradient(135deg, #38bdf8 0%, #fbbf24 55%, #f43f5e 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: clamp(0.8rem, 2.8vw, 0.88rem);
+      color: #94a3b8;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    .how-grid {
+      background: rgba(30, 41, 59, 0.78);
+      border: 1.5px solid rgba(56, 189, 248, 0.3);
+      border-radius: 16px;
+      padding: 10px 8px;
+      margin-bottom: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .how-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: clamp(0.68rem, 2.5vw, 0.74rem);
+      font-weight: 800;
+      color: #e2e8f0;
+      line-height: 1.25;
+    }
+
+    .btn-primary {
+      width: 100%;
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: #fff;
+      border: none;
+      border-bottom: 4px solid #047857;
+      border-radius: 16px;
+      padding: 13px 18px;
+      font-size: clamp(1rem, 3.6vw, 1.15rem);
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      box-shadow: 0 12px 28px rgba(16, 185, 129, 0.35);
+      margin-bottom: 10px;
+      transition: transform 0.1s ease;
+    }
+
+    .btn-primary:active {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+
+    .menu-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .btn-secondary {
+      background: rgba(30, 41, 59, 0.94);
+      color: #f8fafc;
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      border-radius: 14px;
+      padding: 11px 12px;
+      font-size: clamp(0.8rem, 2.9vw, 0.9rem);
+      font-weight: 800;
+      transition: transform 0.1s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .btn-secondary:active {
+      transform: scale(0.95);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .modal-title {
+      font-size: clamp(1.1rem, 4vw, 1.3rem);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+    }
+
+    .level-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 440px) {
+      .level-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    .lvl-card {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 9px 4px;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+
+    .lvl-card.completed {
+      border-color: rgba(52, 211, 153, 0.65);
+      background: linear-gradient(180deg, #133238 0%, #0f172a 100%);
+    }
+
+    .lvl-card.locked {
+      opacity: 0.5;
+      background: rgba(15, 23, 42, 0.65);
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+
+    @keyframes shakeCard {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      50% { transform: translateX(5px); }
+      75% { transform: translateX(-4px); }
+    }
+
+    .shake-card {
+      animation: shakeCard 0.3s ease;
+      border-color: #ef4444 !important;
+    }
+
+    .skin-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .skin-card {
+      background: rgba(30, 41, 59, 0.88);
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      padding: 10px;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: left;
+      min-width: 0;
+    }
+
+    .skin-card.selected {
+      border-color: #34d399;
+      background: rgba(16, 185, 129, 0.2);
+    }
+
+    .skin-card.locked {
+      opacity: 0.55;
+    }
+
+    .skin-swatch {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      flex-shrink: 0;
+      border: 2px solid rgba(255, 255, 255, 0.26);
+      background: rgba(15, 23, 42, 0.92);
+      display: block;
+    }
+
+    /* WORLD TABS & WORLD 2 LOCK GATE CARD */
+    .world-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .world-tab {
+      background: rgba(30, 41, 59, 0.85);
+      color: #cbd5e1;
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 9px 8px;
+      font-size: clamp(0.72rem, 2.7vw, 0.82rem);
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      transition: transform 0.1s ease, border-color 0.15s ease;
+    }
+
+    .world-tab.active {
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.26) 0%, rgba(15, 23, 42, 0.95) 100%);
+      border-color: #34d399;
+      color: #ffffff;
+    }
+
+    .world-tab.w2-active {
+      background: linear-gradient(180deg, rgba(244, 63, 94, 0.28) 0%, rgba(15, 23, 42, 0.95) 100%);
+      border-color: #fb7185;
+      color: #ffffff;
+    }
+
+    .w2-gate-card {
+      background: linear-gradient(180deg, rgba(30, 27, 46, 0.95) 0%, rgba(15, 23, 42, 0.98) 100%);
+      border: 2px solid rgba(251, 113, 133, 0.45);
+      border-radius: 16px;
+      padding: 14px 12px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+
+    .w2-req-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin: 10px 0 12px;
+      text-align: left;
+    }
+
+    .w2-req-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- SAFE-AREA TOP HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-group">
+      <button type="button" id="btnHudMenu" class="hud-btn" aria-label="Main Menu" title="Menu"><span>☰</span></button>
+      <div class="hud-pill" id="hudLevel">W1 • 1/20</div>
+      <div class="hud-pill" id="hudStars">★ 0/3</div>
+      <div class="hud-pill hidden" id="hudSwitches">🔘 0/1</div>
+    </div>
+    <div class="hud-group">
+      <div class="hud-pill" id="hudScore">0 PTS</div>
+      <button type="button" id="btnHudRestart" class="hud-btn" aria-label="Restart Level" title="Restart (R)"><span>↻</span></button>
+      <button type="button" id="btnHudMute" class="hud-btn" aria-label="Toggle Sound" title="Toggle Sound (M)"><span>🔊</span></button>
+    </div>
+  </div>
+
+  <div id="bannerOverlay" class="hidden">NEW OBSTACLE</div>
+  <div id="comboBanner" class="hidden">DOUBLE FLIP! +250</div>
+
+  <div id="skipAdWrap" class="hidden">
+    <button type="button" id="btnSkipLevel" class="btn-skip-ad"><span>▶ SKIP LEVEL (AD)</span></button>
+  </div>
+
+  <div id="controlHint" class="hidden"></div>
+
+  <!-- MAIN MENU SCREEN -->
+  <div id="menuScreen" class="overlay">
+    <button type="button" id="btnMenuCornerMute" aria-label="Toggle Sound" title="Toggle Sound (M)"><span>🔊</span></button>
+    <div class="panel">
+      <div class="game-title">SKYHOOK FLIP</div>
+      <div class="subtitle">Acrobatic Pendulum &amp; Obstacle Course Arcade</div>
+
+      <div class="how-grid">
+        <div class="how-item">
+          <span style="font-size:1.25rem;">🪝</span>
+          <span>HOLD Near Ring to Grapple &amp; Swing</span>
+        </div>
+        <div class="how-item">
+          <span style="font-size:1.25rem;">🤸</span>
+          <span>RELEASE to Launch &amp; HOLD to Flip</span>
+        </div>
+        <div class="how-item">
+          <span style="font-size:1.25rem;">💥</span>
+          <span>Smash Glass, Hit Switches &amp; Land Upright</span>
+        </div>
+      </div>
+
+      <button type="button" id="btnPlay" class="btn-primary"><span>▶ PLAY LEVEL 1</span></button>
+
+      <div class="menu-row">
+        <button type="button" id="btnLevels" class="btn-secondary"><span>🗺️ LEVELS</span></button>
+        <button type="button" id="btnSkins" class="btn-secondary"><span>👕 SKINS (<span id="menuStarTotal">0</span>★)</span></button>
+        <button type="button" id="btnMuteMenu" class="btn-secondary" style="width:46px;min-width:46px;padding:0;" aria-label="Toggle Sound"><span>🔊</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEVEL SELECT MODAL -->
+  <div id="levelsScreen" class="modal-overlay hidden">
+    <div class="panel">
+      <div class="modal-header">
+        <div class="modal-title">SELECT LEVEL</div>
+        <button type="button" id="btnCloseLevels" class="hud-btn" aria-label="Close Levels"><span>✕</span></button>
+      </div>
+      <div class="world-tabs">
+        <button type="button" id="btnTabWorld1" class="world-tab active"><span>🌍 WORLD 1 (0/60 ★)</span></button>
+        <button type="button" id="btnTabWorld2" class="world-tab"><span>🔥 WORLD 2 (🔒 40★)</span></button>
+      </div>
+      <div id="lockMessage" style="min-height:20px;font-size:0.78rem;font-weight:800;color:#fca5a5;margin-bottom:8px;">
+        Complete levels in order to unlock the next stage!
+      </div>
+      <div id="w2GateBox" class="w2-gate-card hidden">
+        <div style="font-size:1.1rem;font-weight:950;color:#fda4af;letter-spacing:0.03em;">🔒 WORLD 2: OVERDRIVE REALMS</div>
+        <div style="font-size:0.76rem;color:#cbd5e1;font-weight:700;margin-top:3px;">
+          Unlock 20 extreme bonus levels across 4 new worlds:
+        </div>
+        <div class="w2-req-list">
+          <div class="w2-req-row" id="reqW1Clear">
+            <span>1. Beat all 20 World 1 Levels</span>
+            <span id="reqW1ClearVal" style="color:#fbbf24;">0 / 20</span>
+          </div>
+          <div class="w2-req-row" id="reqW1Stars">
+            <span>2. Collect 40+ Stars in World 1</span>
+            <span id="reqW1StarsVal" style="color:#fbbf24;">0 / 40 ★</span>
+          </div>
+        </div>
+        <button type="button" id="btnGoEarnW1" class="btn-primary" style="margin-bottom:0;font-size:0.86rem;padding:11px 14px;">
+          <span>▶ PLAY WORLD 1 TO UNLOCK</span>
+        </button>
+      </div>
+      <div id="levelGrid" class="level-grid"></div>
+      <div id="worldLegend" style="font-size:0.7rem;color:#94a3b8;font-weight:700;">
+        🟠 Sunset Canyon &nbsp;•&nbsp; 🟣 Neon City &nbsp;•&nbsp; 🔵 Cloud Citadel &nbsp;•&nbsp; 🟢 Cyber Aurora
+      </div>
+    </div>
+  </div>
+
+  <!-- SKIN SHOP MODAL -->
+  <div id="skinsScreen" class="modal-overlay hidden">
+    <div class="panel">
+      <div class="modal-header">
+        <div class="modal-title">ACROBAT SKINS</div>
+        <button type="button" id="btnCloseSkins" class="hud-btn" aria-label="Close Skins"><span>✕</span></button>
+      </div>
+      <div style="font-size:0.82rem;color:#fbbf24;font-weight:800;margin-bottom:10px;">
+        Total Stars Collected: <span id="shopStarTotal">0</span> ★
+      </div>
+      <div id="skinGrid" class="skin-grid"></div>
+    </div>
+  </div>
+
+  <!-- LEVEL COMPLETE OVERLAY -->
+  <div id="winScreen" class="modal-overlay hidden">
+    <div class="panel">
+      <div id="completeTitle" class="game-title" style="font-size:clamp(1.7rem, 5.5vw, 2.15rem);">LEVEL CLEAR!</div>
+      <div id="completeSub" class="subtitle">Clean Landing!</div>
+      <div id="completeStars" style="font-size:2.1rem;letter-spacing:0.15em;color:#fbbf24;margin:6px 0;">★★★</div>
+      <div style="display:flex;justify-content:center;gap:10px;margin-bottom:16px;font-weight:800;font-size:0.84rem;color:#cbd5e1;flex-wrap:wrap;">
+        <span id="completeFlips">Flips: 0</span>
+        <span>•</span>
+        <span id="completeScore">Score: 0</span>
+      </div>
+      <button type="button" id="btnNextLevel" class="btn-primary"><span>NEXT LEVEL ▶</span></button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" id="btnReplayLevel" class="btn-secondary"><span>↻ REPLAY</span></button>
+        <button type="button" id="btnWinMenu" class="btn-secondary"><span>☰ MENU</span></button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SAFE ROUND-RECT HELPER, STORAGE, POKI SDK & PROCEDURAL WEB AUDIO
+    // =========================================================================
+    function drawRoundRect(c, x, y, w, h, r) {
+      const rad = Math.max(0, Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+      c.beginPath();
+      c.moveTo(x + rad, y);
+      c.arcTo(x + w, y, x + w, y + h, rad);
+      c.arcTo(x + w, y + h, x, y + h, rad);
+      c.arcTo(x, y + h, x, y, rad);
+      c.arcTo(x, y, x + w, y, rad);
+      c.closePath();
+    }
+
+    const SafeStore = {
+      get(k, fallback) {
+        try {
+          const v = window.localStorage ? window.localStorage.getItem(k) : null;
+          return v !== null ? v : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      },
+      set(k, v) {
+        try {
+          if (window.localStorage) window.localStorage.setItem(k, v);
+        } catch (e) {}
+      }
+    };
+
+    const Poki = {
+      initialized: false,
+      gameplayActive: false,
+      inAdBreak: false,
+      init() {
+        try {
+          if (window.PokiSDK && typeof window.PokiSDK.init === 'function' && !this.initialized) {
+            this.initialized = true;
+            window.PokiSDK.init().then(() => {
+              try { window.PokiSDK.gameLoadingFinished(); } catch (e) {}
+            }).catch(() => {});
+          }
+        } catch (e) {}
+      },
+      start() {
+        if (this.gameplayActive) return;
+        this.gameplayActive = true;
+        try {
+          if (window.PokiSDK && typeof window.PokiSDK.gameplayStart === 'function') {
+            window.PokiSDK.gameplayStart();
+          }
+        } catch (e) {}
+      },
+      stop() {
+        if (!this.gameplayActive) return;
+        this.gameplayActive = false;
+        try {
+          if (window.PokiSDK && typeof window.PokiSDK.gameplayStop === 'function') {
+            window.PokiSDK.gameplayStop();
+          }
+        } catch (e) {}
+      },
+      commercial(cb) {
+        this.stop();
+        try {
+          if (window.PokiSDK && typeof window.PokiSDK.commercialBreak === 'function') {
+            this.inAdBreak = true;
+            SFX.suspend(true);
+            window.PokiSDK.commercialBreak().then(() => {
+              this.inAdBreak = false;
+              SFX.suspend(false);
+              if (cb) cb();
+            }).catch(() => {
+              this.inAdBreak = false;
+              SFX.suspend(false);
+              if (cb) cb();
+            });
+            return;
+          }
+        } catch (e) {
+          this.inAdBreak = false;
+          SFX.suspend(false);
+        }
+        if (cb) cb();
+      },
+      rewarded(cb) {
+        this.stop();
+        try {
+          if (window.PokiSDK && typeof window.PokiSDK.rewardedBreak === 'function') {
+            this.inAdBreak = true;
+            SFX.suspend(true);
+            window.PokiSDK.rewardedBreak().then((ok) => {
+              this.inAdBreak = false;
+              SFX.suspend(false);
+              if (cb) cb(ok !== false);
+            }).catch(() => {
+              this.inAdBreak = false;
+              SFX.suspend(false);
+              if (cb) cb(true);
+            });
+            return;
+          }
+        } catch (e) {
+          this.inAdBreak = false;
+          SFX.suspend(false);
+        }
+        if (cb) cb(true);
+      }
+    };
+
+    const SFX = {
+      ctx: null,
+      muted: SafeStore.get('skyhook_muted', '0') === '1',
+      init() {
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended' && !this.muted && !Poki.inAdBreak && !document.hidden) {
+            this.ctx.resume().catch(() => {});
+          }
+        } catch (e) {}
+      },
+      suspend(flag) {
+        try {
+          if (!this.ctx) return;
+          if (flag) {
+            this.ctx.suspend().catch(() => {});
+          } else if (!this.muted && !Poki.inAdBreak && !document.hidden) {
+            this.ctx.resume().catch(() => {});
+          }
+        } catch (e) {}
+      },
+      tone(type, f1, f2, dur, gainVal = 0.13, delay = 0) {
+        if (this.muted || Poki.inAdBreak || document.hidden) return;
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const t = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f1, t);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(gainVal, t + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + dur + 0.02);
+        } catch (e) {}
+      },
+      click() { this.tone('sine', 540, 760, 0.06, 0.09); },
+      locked() { this.tone('sawtooth', 165, 110, 0.14, 0.10); },
+      grapple(boost) {
+        this.tone('triangle', boost ? 390 : 320, boost ? 880 : 690, 0.11, 0.14);
+        this.tone('sine', 780, 1120, 0.07, 0.08, 0.02);
+      },
+      release(boost) {
+        this.tone('sine', boost ? 320 : 240, boost ? 660 : 450, 0.12, 0.12);
+      },
+      boing() {
+        this.tone('sine', 165, 590, 0.22, 0.17);
+        this.tone('triangle', 330, 880, 0.18, 0.09, 0.03);
+      },
+      bumper() {
+        this.tone('square', 440, 960, 0.12, 0.11);
+        this.tone('sine', 660, 1240, 0.10, 0.10, 0.02);
+      },
+      boostRing() {
+        this.tone('sawtooth', 320, 1180, 0.20, 0.12);
+        this.tone('sine', 640, 1520, 0.18, 0.12, 0.03);
+      },
+      warp() {
+        this.tone('sine', 960, 260, 0.14, 0.12);
+        this.tone('triangle', 260, 1120, 0.16, 0.12, 0.07);
+      },
+      gravFlip(inv) {
+        this.tone('sine', inv ? 310 : 680, inv ? 680 : 310, 0.17, 0.10);
+      },
+      shatter() {
+        this.tone('sawtooth', 920, 180, 0.15, 0.13);
+        this.tone('triangle', 1240, 340, 0.12, 0.11, 0.02);
+      },
+      switchHit(allOpen) {
+        this.tone('sine', 620, 960, 0.12, 0.13);
+        if (allOpen) this.tone('triangle', 784, 1318, 0.20, 0.13, 0.07);
+      },
+      flip(n) {
+        const b = 420 + Math.min(n, 4) * 115;
+        this.tone('sine', b, b * 1.48, 0.13, 0.11);
+      },
+      star() {
+        this.tone('sine', 880, 1320, 0.14, 0.14);
+        this.tone('triangle', 1320, 1760, 0.18, 0.11, 0.05);
+      },
+      crack() { this.tone('sawtooth', 260, 140, 0.09, 0.10); },
+      snap() { this.tone('sawtooth', 360, 80, 0.18, 0.14); },
+      shockZap() { this.tone('sawtooth', 880, 110, 0.26, 0.16); },
+      crash() { this.tone('sawtooth', 190, 48, 0.28, 0.17); },
+      victory() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this.tone('triangle', f, f * 1.04, 0.24, 0.14, i * 0.08);
+        });
+      }
+    };
+
+    // Poki QA: Pause audio & gameplay on tab switch / blur; disable right-click on canvas
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        holding = false;
+        SFX.suspend(true);
+        if (state.mode === 'playing') Poki.stop();
+      } else {
+        SFX.suspend(false);
+        if (state.mode === 'playing' && !Poki.inAdBreak) Poki.start();
+      }
+    });
+    window.addEventListener('blur', () => {
+      holding = false;
+      SFX.suspend(true);
+      if (state.mode === 'playing') Poki.stop();
+    });
+    window.addEventListener('focus', () => {
+      SFX.suspend(false);
+      if (state.mode === 'playing' && !Poki.inAdBreak && !document.hidden) Poki.start();
+    });
+
+    // =========================================================================
+    // 2. SKINS & 20 HANDCRAFTED LEVELS WITH 16 OBSTACLE MECHANICS
+    // =========================================================================
+    const SKINS = [
+      { id: 'crimson', name: 'Crimson Flyer', req: 0, suit: '#f43f5e', accent: '#fbbf24', visor: '#38bdf8', trim: '#ffffff' },
+      { id: 'cobalt', name: 'Cobalt Volt', req: 5, suit: '#0284c7', accent: '#38bdf8', visor: '#fde047', trim: '#e0f2fe' },
+      { id: 'emerald', name: 'Jade Ninja', req: 12, suit: '#059669', accent: '#a7f3d0', visor: '#fb7185', trim: '#ecfdf5' },
+      { id: 'solar', name: 'Solar Flare', req: 22, suit: '#ea580c', accent: '#fef08a', visor: '#ffffff', trim: '#ffedd5' },
+      { id: 'cyber', name: 'Cyber Phantom', req: 35, suit: '#7c3aed', accent: '#e879f9', visor: '#22d3ee', trim: '#f3e8ff' },
+      { id: 'gold', name: 'Apex Legend', req: 50, suit: '#d97706', accent: '#ffffff', visor: '#ef4444', trim: '#fef3c7' }
+    ];
+
+    const LEVELS = [
+      // WORLD 1: GOLDEN SUNSET CANYON (Levels 1-5; predictive arc shown ONLY in Levels 1-4)
+      {
+        name: 'First Swing', hint: 'HOLD near a ring to grapple & swing — RELEASE to launch!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 760, y: 165, type: 'normal' }
+        ],
+        stars: [{ x: 370, y: 345 }, { x: 760, y: 340 }, { x: 960, y: 270 }],
+        finish: { x: 1120, y: 465, w: 195 }
+      },
+      {
+        name: 'Spring & Tuck', hint: 'HOLD in mid-air to tuck & flip for bonus points!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 365, y: 170, type: 'normal' },
+          { x: 980, y: 165, type: 'normal' }
+        ],
+        trampolines: [{ x: 675, y: 505, w: 135, power: 830 }],
+        stars: [{ x: 365, y: 345 }, { x: 675, y: 315 }, { x: 980, y: 340 }],
+        finish: { x: 1340, y: 465, w: 185 }
+      },
+      {
+        name: 'Crystal Barrier', banner: 'NEW OBSTACLE: CRYSTAL GLASS — Boost or Spin fast to smash through!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 785, y: 165, type: 'boost' },
+          { x: 1245, y: 165, type: 'normal' }
+        ],
+        glassWalls: [{ x: 1020, y: 215, w: 24, h: 250 }],
+        stars: [{ x: 370, y: 345 }, { x: 1032, y: 335 }, { x: 1245, y: 340 }],
+        finish: { x: 1610, y: 465, w: 175 }
+      },
+      {
+        name: 'Switch Gate', banner: 'NEW OBSTACLE: SWITCH ORB & LASER GATE — Hit the yellow orb to unlock!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 780, y: 165, type: 'normal' },
+          { x: 1190, y: 165, type: 'normal' }
+        ],
+        switches: [{ x: 780, y: 355, r: 22 }],
+        laserGates: [{ x: 1390, y: 180, w: 20, h: 310 }],
+        stars: [{ x: 370, y: 345 }, { x: 985, y: 280 }, { x: 1190, y: 340 }],
+        finish: { x: 1560, y: 465, w: 170 }
+      },
+      // LEVEL 5+: Predictive launch trajectory arc hidden from here onward
+      {
+        name: 'Canyon Ricochet', banner: 'NEW OBSTACLE: PINBALL BUMPER — Bounces you skyward on impact!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 1090, y: 155, type: 'boost' }
+        ],
+        bumpers: [{ x: 745, y: 405, r: 34, boost: 860, biasX: 430 }],
+        hazards: [{ x: 640, y: 545, w: 220, h: 24, spikes: true }],
+        stars: [{ x: 370, y: 345 }, { x: 745, y: 255 }, { x: 1090, y: 335 }],
+        finish: { x: 1530, y: 455, w: 165 }
+      },
+
+      // WORLD 2: NEON TWILIGHT CITY (6-10)
+      {
+        name: 'Neon Rail & Pulse', banner: 'NEW OBSTACLES: MOVING RAIL ANCHOR & TIMED PULSE LASER!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 790, y: 170, type: 'moving', moveX: 85, speed: 2.2 },
+          { x: 1230, y: 165, type: 'normal' }
+        ],
+        pulsingLasers: [{ x1: 1010, y1: 180, x2: 1010, y2: 495, period: 2.4, phase: 0 }],
+        stars: [{ x: 370, y: 345 }, { x: 790, y: 350 }, { x: 1230, y: 340 }],
+        finish: { x: 1590, y: 460, w: 165 }
+      },
+      {
+        name: 'Fragile Skyline', banner: 'NEW OBSTACLE: FRAGILE RED RING — Snaps 0.85s after latching!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 765, y: 165, type: 'fragile' },
+          { x: 1170, y: 165, type: 'boost' }
+        ],
+        glassWalls: [{ x: 1410, y: 215, w: 24, h: 255 }],
+        stars: [{ x: 370, y: 345 }, { x: 765, y: 345 }, { x: 1422, y: 335 }],
+        finish: { x: 1660, y: 460, w: 160 }
+      },
+      {
+        name: 'Turbo Hoop', banner: 'NEW OBSTACLE: DIRECTIONAL BOOST RING — Rockets you along its arrow!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 1260, y: 160, type: 'normal' }
+        ],
+        boostRings: [{ x: 785, y: 330, r: 42, angle: -0.22, speed: 940 }],
+        hazards: [{ x: 650, y: 530, w: 340, h: 24, spikes: true }],
+        stars: [{ x: 370, y: 345 }, { x: 960, y: 270 }, { x: 1260, y: 340 }],
+        finish: { x: 1630, y: 455, w: 160 }
+      },
+      {
+        name: 'Wrecking Alley', banner: 'NEW OBSTACLE: SWINGING WRECKING BALL — Time your arc past the pendulum!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 830, y: 165, type: 'normal' },
+          { x: 1290, y: 165, type: 'normal' }
+        ],
+        wreckingBalls: [{ px: 1060, py: 90, len: 265, r: 28, speed: 2.35, maxAmp: 0.62, phase: 0 }],
+        stars: [{ x: 370, y: 345 }, { x: 830, y: 345 }, { x: 1290, y: 340 }],
+        finish: { x: 1650, y: 460, w: 155 }
+      },
+      {
+        name: 'Dual Circuit',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 785, y: 165, type: 'boost' },
+          { x: 1255, y: 165, type: 'fragile' },
+          { x: 1665, y: 165, type: 'normal' }
+        ],
+        switches: [
+          { x: 580, y: 265, r: 21 },
+          { x: 1255, y: 350, r: 21 }
+        ],
+        glassWalls: [{ x: 1015, y: 210, w: 24, h: 255 }],
+        laserGates: [{ x: 1855, y: 175, w: 20, h: 315 }],
+        stars: [{ x: 370, y: 345 }, { x: 1027, y: 335 }, { x: 1665, y: 340 }],
+        finish: { x: 2030, y: 455, w: 155 }
+      },
+
+      // WORLD 3: CLOUD CITADEL (11-15)
+      {
+        name: 'Wormhole Rift', banner: 'NEW OBSTACLE: WORMHOLE PORTALS — Enter Cyan to warp out Orange!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 1320, y: 165, type: 'normal' }
+        ],
+        portals: [{ x1: 685, y1: 335, x2: 1045, y2: 275, r: 36, outAngle: -0.25 }],
+        hazards: [{ x: 845, y: 120, w: 26, h: 430, spikes: false }],
+        stars: [{ x: 370, y: 345 }, { x: 1175, y: 260 }, { x: 1320, y: 340 }],
+        finish: { x: 1680, y: 455, w: 155 }
+      },
+      {
+        name: 'Updraft Spire', banner: 'NEW OBSTACLE: UPDRAFT WIND TUNNEL — Rising air currents lift you skyward!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 175, type: 'normal' },
+          { x: 1140, y: 135, type: 'normal' }
+        ],
+        winds: [{ x: 675, y: 140, w: 175, h: 430, forceY: -1260 }],
+        stars: [{ x: 370, y: 345 }, { x: 762, y: 225 }, { x: 1140, y: 315 }],
+        finish: { x: 1510, y: 430, w: 150 }
+      },
+      {
+        name: 'Volt Anchor', banner: 'NEW OBSTACLE: ELECTRO-SHOCK RING — Release before lightning discharges!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 790, y: 165, type: 'shock', period: 2.5, phase: 0.2 },
+          { x: 1220, y: 165, type: 'normal' }
+        ],
+        sawblades: [{ x1: 930, y1: 425, x2: 1110, y2: 425, r: 24, speed: 2.6, phase: 0 }],
+        stars: [{ x: 370, y: 345 }, { x: 790, y: 345 }, { x: 1220, y: 340 }],
+        finish: { x: 1580, y: 455, w: 150 }
+      },
+      {
+        name: 'Zero-G Sanctuary', banner: 'NEW OBSTACLE: ANTI-GRAVITY ZONE — Gravity flips upward inside violet fields!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 865, y: 425, type: 'normal' },
+          { x: 1350, y: 165, type: 'normal' }
+        ],
+        gravityZones: [{ x: 640, y: 110, w: 460, h: 420 }],
+        stars: [{ x: 370, y: 345 }, { x: 865, y: 245 }, { x: 1350, y: 340 }],
+        finish: { x: 1710, y: 455, w: 150 }
+      },
+      {
+        name: 'Gyro Citadel', banner: 'NEW OBSTACLE: ROTATING LASER HUB & ORBITING RING!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 830, y: 175, type: 'normal', orbitR: 48, speed: 2.1 },
+          { x: 1330, y: 165, type: 'boost' }
+        ],
+        rotatingLasers: [{ x: 1080, y: 335, len: 135, speed: 1.75, arms: 2, angle: 0.4 }],
+        stars: [{ x: 370, y: 345 }, { x: 830, y: 355 }, { x: 1330, y: 340 }],
+        finish: { x: 1740, y: 450, w: 145, moveX: 65, speed: 1.9 }
+      },
+
+      // WORLD 4: CYBER AURORA (16-20)
+      {
+        name: 'Repulsor Field', banner: 'NEW OBSTACLE: MAGNETIC REPULSOR MINE — Pushes you away; core is lethal!',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 860, y: 165, type: 'normal' },
+          { x: 1340, y: 165, type: 'normal' }
+        ],
+        repulsors: [{ x: 615, y: 360, coreR: 22, fieldR: 135, force: 980 }],
+        pulsingLasers: [{ x1: 1100, y1: 175, x2: 1100, y2: 495, period: 2.1, phase: 0.7 }],
+        stars: [{ x: 370, y: 345 }, { x: 860, y: 345 }, { x: 1340, y: 340 }],
+        finish: { x: 1700, y: 455, w: 145 }
+      },
+      {
+        name: 'Aurora Warp',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 1260, y: 165, type: 'shock', period: 2.3, phase: 0.5 },
+          { x: 1710, y: 165, type: 'boost' }
+        ],
+        portals: [{ x1: 685, y1: 335, x2: 1010, y2: 265, r: 36, outAngle: -0.2 }],
+        hazards: [{ x: 835, y: 115, w: 26, h: 435, spikes: false }],
+        glassWalls: [{ x: 1945, y: 210, w: 24, h: 255 }],
+        stars: [{ x: 370, y: 345 }, { x: 1260, y: 345 }, { x: 1957, y: 335 }],
+        finish: { x: 2210, y: 450, w: 140 }
+      },
+      {
+        name: 'Quantum Flux',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 880, y: 425, type: 'fragile' },
+          { x: 1390, y: 165, type: 'normal' }
+        ],
+        gravityZones: [{ x: 640, y: 110, w: 480, h: 420 }],
+        boostRings: [{ x: 1130, y: 245, r: 40, angle: 0.12, speed: 920 }],
+        wreckingBalls: [{ px: 1610, py: 90, len: 255, r: 28, speed: 2.5, maxAmp: 0.58, phase: 0.8 }],
+        stars: [{ x: 370, y: 345 }, { x: 880, y: 245 }, { x: 1390, y: 340 }],
+        finish: { x: 1840, y: 450, w: 140 }
+      },
+      {
+        name: 'Triple Core',
+        start: { x: 120, y: 450, vx: 420, vy: -310 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 820, y: 165, type: 'moving', moveX: 75, speed: 2.4 },
+          { x: 1320, y: 165, type: 'shock', period: 2.2, phase: 0 },
+          { x: 1800, y: 160, type: 'boost' }
+        ],
+        switches: [
+          { x: 595, y: 270, r: 20 },
+          { x: 1070, y: 265, r: 20 },
+          { x: 1560, y: 265, r: 20 }
+        ],
+        rotatingLasers: [{ x: 1070, y: 375, len: 125, speed: 1.9, arms: 3, angle: 0 }],
+        laserGates: [{ x: 2025, y: 170, w: 20, h: 320 }],
+        stars: [{ x: 370, y: 345 }, { x: 1320, y: 345 }, { x: 1800, y: 340 }],
+        finish: { x: 2220, y: 445, w: 135, moveX: 70, speed: 2.1 }
+      },
+      {
+        name: 'Aurora Overdrive', banner: 'FINAL GAUNTLET: CHASING LASER WALL — Keep swinging forward!',
+        start: { x: 120, y: 450, vx: 430, vy: -310 },
+        chaser: { x: -190, speed: 345 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 785, y: 165, type: 'boost' },
+          { x: 1270, y: 165, type: 'fragile' },
+          { x: 1750, y: 165, type: 'shock', period: 2.2, phase: 0.3 },
+          { x: 2210, y: 160, type: 'boost' }
+        ],
+        glassWalls: [{ x: 1020, y: 210, w: 24, h: 255 }],
+        switches: [{ x: 1510, y: 270, r: 21 }],
+        repulsors: [{ x: 1980, y: 365, coreR: 22, fieldR: 125, force: 940 }],
+        laserGates: [{ x: 2435, y: 170, w: 20, h: 320 }],
+        stars: [{ x: 370, y: 345 }, { x: 1270, y: 345 }, { x: 2210, y: 340 }],
+        finish: { x: 2630, y: 445, w: 135 }
+      },
+
+      // =====================================================================
+      // WORLD 2: OVERDRIVE REALMS (Levels 21-40 / W2-1 through W2-20)
+      // Unlocks ONLY when all 20 World 1 levels are beaten AND World 1 stars >= 40
+      // =====================================================================
+
+      // W2 SUB-THEME 1: VOLCANIC OBSIDIAN CORE (21-25)
+      {
+        name: 'Obsidian Ignition', banner: 'WELCOME TO WORLD 2: OVERDRIVE REALMS — Precision & Speed Required!',
+        start: { x: 120, y: 450, vx: 445, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'boost' },
+          { x: 865, y: 165, type: 'fragile' },
+          { x: 1330, y: 160, type: 'normal' }
+        ],
+        glassWalls: [{ x: 615, y: 210, w: 24, h: 255 }],
+        hazards: [{ x: 960, y: 530, w: 260, h: 24, spikes: true }],
+        stars: [{ x: 627, y: 335 }, { x: 865, y: 345 }, { x: 1330, y: 335 }],
+        finish: { x: 1710, y: 445, w: 135 }
+      },
+      {
+        name: 'Magma Conduit',
+        start: { x: 120, y: 450, vx: 445, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 825, y: 165, type: 'shock', period: 2.1, phase: 0.1 },
+          { x: 1310, y: 160, type: 'boost' }
+        ],
+        winds: [{ x: 545, y: 150, w: 135, h: 410, forceY: -1340 }],
+        pulsingLasers: [{ x1: 1065, y1: 175, x2: 1065, y2: 495, period: 2.0, phase: 0.4 }],
+        stars: [{ x: 612, y: 225 }, { x: 825, y: 345 }, { x: 1310, y: 335 }],
+        finish: { x: 1720, y: 440, w: 132 }
+      },
+      {
+        name: 'Caldera Pendulums',
+        start: { x: 120, y: 450, vx: 445, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 850, y: 165, type: 'moving', moveX: 80, speed: 2.5 },
+          { x: 1360, y: 160, type: 'normal' }
+        ],
+        wreckingBalls: [
+          { px: 610, py: 88, len: 255, r: 27, speed: 2.55, maxAmp: 0.56, phase: 0 },
+          { px: 1105, py: 88, len: 255, r: 27, speed: 2.55, maxAmp: 0.56, phase: 1.6 }
+        ],
+        stars: [{ x: 610, y: 390 }, { x: 850, y: 345 }, { x: 1360, y: 335 }],
+        finish: { x: 1740, y: 445, w: 130 }
+      },
+      {
+        name: 'Basalt Ricochet',
+        start: { x: 120, y: 450, vx: 445, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 1180, y: 155, type: 'boost' },
+          { x: 1670, y: 160, type: 'fragile' }
+        ],
+        bumpers: [{ x: 765, y: 395, r: 34, boost: 900, biasX: 460 }],
+        switches: [{ x: 765, y: 235, r: 20 }],
+        glassWalls: [{ x: 1425, y: 205, w: 24, h: 255 }],
+        laserGates: [{ x: 1875, y: 170, w: 20, h: 315 }],
+        hazards: [{ x: 650, y: 540, w: 260, h: 24, spikes: true }],
+        stars: [{ x: 765, y: 235 }, { x: 1437, y: 330 }, { x: 1670, y: 340 }],
+        finish: { x: 2065, y: 440, w: 130 }
+      },
+      {
+        name: 'Core Eruption',
+        start: { x: 120, y: 450, vx: 450, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'boost' },
+          { x: 880, y: 165, type: 'fragile' },
+          { x: 1360, y: 165, type: 'shock', period: 2.0, phase: 0.2 },
+          { x: 1850, y: 158, type: 'boost' }
+        ],
+        boostRings: [{ x: 625, y: 325, r: 38, angle: -0.18, speed: 970 }],
+        sawblades: [{ x1: 1050, y1: 420, x2: 1230, y2: 420, r: 24, speed: 3.0, phase: 0 }],
+        glassWalls: [{ x: 2090, y: 205, w: 24, h: 255 }],
+        stars: [{ x: 625, y: 245 }, { x: 1360, y: 345 }, { x: 2102, y: 330 }],
+        finish: { x: 2345, y: 440, w: 128, moveX: 60, speed: 2.1 }
+      },
+
+      // W2 SUB-THEME 2: BIOLUMINESCENT ABYSS (26-30)
+      {
+        name: 'Trench Warp',
+        start: { x: 120, y: 450, vx: 445, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 1360, y: 165, type: 'moving', moveX: 75, speed: 2.4 },
+          { x: 1830, y: 160, type: 'normal' }
+        ],
+        portals: [{ x1: 690, y1: 335, x2: 1060, y2: 260, r: 35, outAngle: -0.22 }],
+        hazards: [{ x: 865, y: 115, w: 28, h: 435, spikes: false }],
+        repulsors: [{ x: 1595, y: 365, coreR: 22, fieldR: 120, force: 960 }],
+        stars: [{ x: 370, y: 345 }, { x: 1360, y: 345 }, { x: 1830, y: 335 }],
+        finish: { x: 2190, y: 445, w: 128 }
+      },
+      {
+        name: 'Abyssal Inversion',
+        start: { x: 120, y: 450, vx: 445, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 880, y: 430, type: 'shock', period: 2.1, phase: 0.3 },
+          { x: 1410, y: 160, type: 'boost' }
+        ],
+        gravityZones: [{ x: 635, y: 110, w: 495, h: 420 }],
+        pulsingLasers: [{ x1: 1170, y1: 170, x2: 1170, y2: 495, period: 1.95, phase: 0.8 }],
+        stars: [{ x: 370, y: 345 }, { x: 880, y: 245 }, { x: 1410, y: 335 }],
+        finish: { x: 1810, y: 440, w: 128 }
+      },
+      {
+        name: 'Leviathan Blades',
+        start: { x: 120, y: 450, vx: 445, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 850, y: 170, type: 'normal', orbitR: 52, speed: 2.35 },
+          { x: 1360, y: 165, type: 'fragile' }
+        ],
+        rotatingLasers: [{ x: 1105, y: 350, len: 130, speed: 1.95, arms: 3, angle: 0.2 }],
+        sawblades: [{ x1: 530, y1: 420, x2: 710, y2: 420, r: 24, speed: 2.9, phase: 0.5 }],
+        stars: [{ x: 370, y: 345 }, { x: 850, y: 355 }, { x: 1360, y: 340 }],
+        finish: { x: 1735, y: 440, w: 126 }
+      },
+      {
+        name: 'Hydro Vent Sprint',
+        start: { x: 120, y: 450, vx: 450, vy: -315 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 1190, y: 135, type: 'boost' },
+          { x: 1690, y: 160, type: 'normal' }
+        ],
+        winds: [{ x: 685, y: 135, w: 180, h: 430, forceY: -1360 }],
+        switches: [
+          { x: 775, y: 215, r: 20 },
+          { x: 1445, y: 270, r: 20 }
+        ],
+        laserGates: [{ x: 1890, y: 170, w: 20, h: 315 }],
+        stars: [{ x: 775, y: 215 }, { x: 1190, y: 315 }, { x: 1690, y: 335 }],
+        finish: { x: 2080, y: 435, w: 125 }
+      },
+      {
+        name: 'Kraken Gauntlet',
+        start: { x: 120, y: 450, vx: 450, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 840, y: 165, type: 'boost' },
+          { x: 1340, y: 165, type: 'fragile' },
+          { x: 1830, y: 160, type: 'shock', period: 2.0, phase: 0.4 }
+        ],
+        repulsors: [{ x: 605, y: 365, coreR: 22, fieldR: 125, force: 980 }],
+        glassWalls: [{ x: 1085, y: 205, w: 24, h: 255 }],
+        wreckingBalls: [{ px: 1585, py: 88, len: 255, r: 28, speed: 2.65, maxAmp: 0.58, phase: 0.3 }],
+        stars: [{ x: 370, y: 345 }, { x: 1097, y: 330 }, { x: 1830, y: 335 }],
+        finish: { x: 2210, y: 440, w: 125, moveX: 65, speed: 2.2 }
+      },
+
+      // W2 SUB-THEME 3: SOLAR ECLIPSE ZENITH (31-35)
+      {
+        name: 'Corona Slingshot',
+        start: { x: 120, y: 450, vx: 450, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'boost' },
+          { x: 1340, y: 160, type: 'moving', moveX: 85, speed: 2.5 },
+          { x: 1830, y: 160, type: 'boost' }
+        ],
+        boostRings: [{ x: 830, y: 315, r: 38, angle: -0.2, speed: 980 }],
+        pulsingLasers: [{ x1: 1085, y1: 170, x2: 1085, y2: 495, period: 1.9, phase: 0.2 }],
+        glassWalls: [{ x: 2070, y: 205, w: 24, h: 255 }],
+        stars: [{ x: 830, y: 235 }, { x: 1340, y: 345 }, { x: 2082, y: 330 }],
+        finish: { x: 2320, y: 435, w: 124 }
+      },
+      {
+        name: 'Obelisk Circuit',
+        start: { x: 120, y: 450, vx: 450, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 840, y: 165, type: 'shock', period: 2.0, phase: 0 },
+          { x: 1330, y: 165, type: 'normal', orbitR: 50, speed: 2.4 },
+          { x: 1820, y: 160, type: 'normal' }
+        ],
+        switches: [
+          { x: 605, y: 265, r: 20 },
+          { x: 1085, y: 265, r: 20 },
+          { x: 1575, y: 265, r: 20 }
+        ],
+        rotatingLasers: [{ x: 1085, y: 385, len: 120, speed: 2.05, arms: 3, angle: 0.5 }],
+        laserGates: [{ x: 2025, y: 170, w: 20, h: 315 }],
+        stars: [{ x: 370, y: 345 }, { x: 1330, y: 355 }, { x: 1820, y: 335 }],
+        finish: { x: 2215, y: 435, w: 124 }
+      },
+      {
+        name: 'Zenith Flip-Flop',
+        start: { x: 120, y: 450, vx: 450, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 890, y: 430, type: 'fragile' },
+          { x: 1440, y: 165, type: 'shock', period: 2.0, phase: 0.5 },
+          { x: 1920, y: 160, type: 'boost' }
+        ],
+        gravityZones: [{ x: 640, y: 110, w: 500, h: 420 }],
+        repulsors: [{ x: 1680, y: 365, coreR: 22, fieldR: 125, force: 980 }],
+        stars: [{ x: 370, y: 345 }, { x: 890, y: 245 }, { x: 1920, y: 335 }],
+        finish: { x: 2300, y: 435, w: 122 }
+      },
+      {
+        name: 'Eclipse Twin Warp',
+        start: { x: 120, y: 450, vx: 455, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 1360, y: 165, type: 'fragile' },
+          { x: 1840, y: 160, type: 'boost' }
+        ],
+        portals: [{ x1: 685, y1: 335, x2: 1055, y2: 255, r: 35, outAngle: -0.22 }],
+        hazards: [{ x: 860, y: 115, w: 28, h: 435, spikes: false }],
+        wreckingBalls: [{ px: 1600, py: 88, len: 255, r: 28, speed: 2.75, maxAmp: 0.6, phase: 0.4 }],
+        glassWalls: [{ x: 2080, y: 205, w: 24, h: 255 }],
+        stars: [{ x: 370, y: 345 }, { x: 1360, y: 345 }, { x: 2092, y: 330 }],
+        finish: { x: 2330, y: 435, w: 122, moveX: 65, speed: 2.25 }
+      },
+      {
+        name: 'Total Eclipse',
+        start: { x: 120, y: 450, vx: 455, vy: -315 },
+        chaser: { x: -180, speed: 365 },
+        anchors: [
+          { x: 370, y: 168, type: 'boost' },
+          { x: 860, y: 165, type: 'fragile' },
+          { x: 1350, y: 165, type: 'moving', moveX: 75, speed: 2.5 },
+          { x: 1840, y: 160, type: 'shock', period: 1.95, phase: 0.2 },
+          { x: 2320, y: 158, type: 'boost' }
+        ],
+        glassWalls: [{ x: 615, y: 205, w: 24, h: 255 }],
+        switches: [{ x: 1595, y: 265, r: 20 }],
+        laserGates: [{ x: 2530, y: 170, w: 20, h: 315 }],
+        stars: [{ x: 627, y: 330 }, { x: 1350, y: 345 }, { x: 2320, y: 335 }],
+        finish: { x: 2720, y: 435, w: 120 }
+      },
+
+      // W2 SUB-THEME 4: SINGULARITY NEXUS (36-40)
+      {
+        name: 'Event Horizon',
+        start: { x: 120, y: 450, vx: 455, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 865, y: 165, type: 'normal', orbitR: 52, speed: 2.5 },
+          { x: 1380, y: 165, type: 'shock', period: 1.9, phase: 0.1 },
+          { x: 1870, y: 160, type: 'boost' }
+        ],
+        repulsors: [
+          { x: 615, y: 365, coreR: 22, fieldR: 125, force: 1000 },
+          { x: 1625, y: 365, coreR: 22, fieldR: 125, force: 1000 }
+        ],
+        pulsingLasers: [{ x1: 1125, y1: 170, x2: 1125, y2: 495, period: 1.85, phase: 0.6 }],
+        stars: [{ x: 370, y: 345 }, { x: 865, y: 355 }, { x: 1870, y: 335 }],
+        finish: { x: 2250, y: 435, w: 120 }
+      },
+      {
+        name: 'Wormhole Matrix',
+        start: { x: 120, y: 450, vx: 455, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'boost' },
+          { x: 1410, y: 430, type: 'fragile' },
+          { x: 1940, y: 160, type: 'boost' }
+        ],
+        portals: [{ x1: 695, y1: 330, x2: 1085, y2: 265, r: 35, outAngle: 0.18 }],
+        hazards: [{ x: 880, y: 115, w: 28, h: 435, spikes: false }],
+        gravityZones: [{ x: 1160, y: 110, w: 490, h: 420 }],
+        glassWalls: [{ x: 2180, y: 205, w: 24, h: 255 }],
+        stars: [{ x: 370, y: 345 }, { x: 1410, y: 245 }, { x: 2192, y: 330 }],
+        finish: { x: 2425, y: 435, w: 118 }
+      },
+      {
+        name: 'Quasar Pinball',
+        start: { x: 120, y: 450, vx: 455, vy: -315 },
+        anchors: [
+          { x: 370, y: 168, type: 'normal' },
+          { x: 1220, y: 160, type: 'shock', period: 1.9, phase: 0.3 },
+          { x: 1730, y: 160, type: 'fragile' }
+        ],
+        bumpers: [{ x: 785, y: 390, r: 34, boost: 930, biasX: 475 }],
+        rotatingLasers: [{ x: 1475, y: 355, len: 125, speed: 2.15, arms: 3, angle: 0.2 }],
+        switches: [{ x: 785, y: 225, r: 20 }],
+        laserGates: [{ x: 1940, y: 170, w: 20, h: 315 }],
+        hazards: [{ x: 660, y: 540, w: 270, h: 24, spikes: true }],
+        stars: [{ x: 785, y: 225 }, { x: 1220, y: 340 }, { x: 1730, y: 340 }],
+        finish: { x: 2135, y: 430, w: 118, moveX: 65, speed: 2.3 }
+      },
+      {
+        name: 'Hyperdrive Spire',
+        start: { x: 120, y: 450, vx: 460, vy: -315 },
+        anchors: [
+          { x: 370, y: 170, type: 'normal' },
+          { x: 1210, y: 135, type: 'boost' },
+          { x: 1740, y: 165, type: 'moving', moveX: 80, speed: 2.6 },
+          { x: 2240, y: 158, type: 'boost' }
+        ],
+        winds: [{ x: 690, y: 135, w: 180, h: 430, forceY: -1380 }],
+        wreckingBalls: [{ px: 1475, py: 88, len: 255, r: 28, speed: 2.8, maxAmp: 0.6, phase: 0.6 }],
+        sawblades: [{ x1: 1910, y1: 420, x2: 2090, y2: 420, r: 24, speed: 3.1, phase: 0 }],
+        glassWalls: [{ x: 2480, y: 205, w: 24, h: 255 }],
+        stars: [{ x: 780, y: 215 }, { x: 1740, y: 345 }, { x: 2492, y: 330 }],
+        finish: { x: 2730, y: 430, w: 116 }
+      },
+      {
+        name: 'Singularity Finale', banner: 'FINAL OVERDRIVE: MASTER EVERY OBSTACLE TO CONQUER WORLD 2!',
+        start: { x: 120, y: 450, vx: 465, vy: -315 },
+        chaser: { x: -175, speed: 375 },
+        anchors: [
+          { x: 370, y: 168, type: 'boost' },
+          { x: 870, y: 165, type: 'fragile' },
+          { x: 1370, y: 165, type: 'shock', period: 1.85, phase: 0.2 },
+          { x: 1880, y: 165, type: 'normal', orbitR: 50, speed: 2.5 },
+          { x: 2380, y: 158, type: 'boost' }
+        ],
+        glassWalls: [{ x: 620, y: 205, w: 24, h: 255 }],
+        repulsors: [{ x: 1120, y: 365, coreR: 22, fieldR: 120, force: 1000 }],
+        switches: [
+          { x: 1625, y: 265, r: 20 },
+          { x: 2130, y: 265, r: 20 }
+        ],
+        laserGates: [{ x: 2595, y: 170, w: 20, h: 315 }],
+        stars: [{ x: 632, y: 330 }, { x: 1370, y: 345 }, { x: 2380, y: 335 }],
+        finish: { x: 2790, y: 430, w: 115 }
+      }
+    ];
+
+    // =========================================================================
+    // 3. GAME STATE, WORLD 1 / WORLD 2 UNLOCK LOGIC & LEVEL LOADER
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const W1_COUNT = 20;
+    const W2_REQ_STARS = 40;
+    const BASE_H = 900;
+    const GRAV = 1180;
+    const GRAPPLE_R = 390;
+
+    let viewW = window.innerWidth || 800;
+    let viewH = window.innerHeight || 600;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function clamp(v, min, max) {
+      return v < min ? min : v > max ? max : v;
+    }
+
+    function segDist(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const l2 = dx * dx + dy * dy;
+      if (l2 === 0) return Math.hypot(px - x1, py - y1);
+      const t = clamp(((px - x1) * dx + (py - y1) * dy) / l2, 0, 1);
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    }
+
+    function resizeCanvas() {
+      viewW = window.innerWidth || document.documentElement.clientWidth || 800;
+      viewH = window.innerHeight || document.documentElement.clientHeight || 600;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    const player = {
+      x: 120, y: 450, vx: 0, vy: 0, r: 16,
+      angle: 0, angVel: 0, tucked: false, flipDir: 1,
+      flipAccum: 0, flipCount: 0, totalFlips: 0, score: 0,
+      anchor: null, targetAnchor: null, lastReleasedAnchorId: -1,
+      regrabCD: 0, ropeLen: 180, targetLen: 180, theta: 0, omega: 0,
+      sx: 1, sy: 1, inInvGrav: false, portalCD: 0
+    };
+
+    const world = {
+      startPad: { x: 120, y: 468, w: 94, comp: 0 },
+      anchors: [], trampolines: [], bumpers: [], glassWalls: [],
+      switches: [], laserGates: [], pulsingLasers: [], rotatingLasers: [],
+      wreckingBalls: [], sawblades: [], winds: [], hazards: [],
+      boostRings: [], portals: [], gravityZones: [], repulsors: [],
+      chaser: null, stars: [],
+      finish: { x: 1120, y: 465, bx: 1120, w: 195, moveX: 0, speed: 0 },
+      deathY: 850
+    };
+
+    const cam = { x: 0, y: 0, zoom: 1, dynZoom: 0.94 };
+
+    const clouds = Array.from({ length: 8 }, (_, i) => ({
+      x: i * 260,
+      y: 90 + (i % 4) * 85,
+      w: 130 + (i % 3) * 45,
+      h: 34 + (i % 2) * 12,
+      spd: 14 + (i % 3) * 7
+    }));
+
+    const ambientMotes = Array.from({ length: 24 }, (_, i) => ({
+      x: (i * 73) % 1640,
+      y: 120 + (i * 31) % 660,
+      r: 1.5 + (i % 3) * 0.9,
+      spd: 18 + (i % 4) * 8,
+      phase: i * 0.7
+    }));
+
+    let particles = [];
+    let popups = [];
+    let levelTime = 0;
+    let holding = false;
+    let latchBuffer = 0;
+    let accum = 0;
+    let respawnTimer = 0;
+    let hitstop = 0;
+    let shakeMag = 0;
+    let shakeTime = 0;
+    let bannerTimer = 0;
+    let comboTimer = 0;
+
+    let savedStars = new Array(LEVELS.length).fill(0);
+    try {
+      const parsed = JSON.parse(SafeStore.get('skyhook_stars_v9', '[]'));
+      if (Array.isArray(parsed)) {
+        for (let i = 0; i < Math.min(parsed.length, LEVELS.length); i++) {
+          savedStars[i] = Number(parsed[i]) || 0;
+        }
+      }
+    } catch (e) {}
+
+    let unlockedMax = Math.max(1, Math.min(LEVELS.length, Number(SafeStore.get('skyhook_unlocked_v9', '1')) || 1));
+    for (let i = 0; i < LEVELS.length - 1; i++) {
+      if (savedStars[i] > 0 && unlockedMax < i + 2) unlockedMax = i + 2;
+    }
+
+    const state = {
+      mode: 'menu', // 'menu', 'playing', 'respawning', 'complete'
+      levelIdx: 0,
+      selectedWorldTab: 1,
+      highestUnlocked: unlockedMax,
+      levelStars: savedStars,
+      selectedSkin: SafeStore.get('skyhook_skin_v9', 'crimson'),
+      failsOnLevel: 0,
+      completedSinceAd: 0
+    };
+
+    function getTotalStars() {
+      return state.levelStars.reduce((sum, s) => sum + s, 0);
+    }
+
+    function getWorld1Stars() {
+      let sum = 0;
+      for (let i = 0; i < W1_COUNT; i++) sum += (state.levelStars[i] || 0);
+      return sum;
+    }
+
+    function getWorld2Stars() {
+      let sum = 0;
+      for (let i = W1_COUNT; i < LEVELS.length; i++) sum += (state.levelStars[i] || 0);
+      return sum;
+    }
+
+    function getWorld1BeatenCount() {
+      let count = 0;
+      for (let i = 0; i < W1_COUNT; i++) {
+        if ((state.levelStars[i] || 0) > 0) count++;
+      }
+      return count;
+    }
+
+    function isWorld2Unlocked() {
+      return getWorld1BeatenCount() >= W1_COUNT && getWorld1Stars() >= W2_REQ_STARS;
+    }
+
+    function isLevelUnlocked(idx) {
+      if (idx < W1_COUNT) {
+        return (idx + 1) <= Math.min(W1_COUNT, state.highestUnlocked);
+      }
+      if (!isWorld2Unlocked()) return false;
+      return (idx + 1) <= state.highestUnlocked;
+    }
+
+    function getBestPlayableLevelIndex() {
+      if (isWorld2Unlocked()) {
+        const w2Frontier = clamp(state.highestUnlocked - 1, W1_COUNT, LEVELS.length - 1);
+        return w2Frontier;
+      }
+      if (getWorld1BeatenCount() < W1_COUNT) {
+        return clamp(state.highestUnlocked - 1, 0, W1_COUNT - 1);
+      }
+      // All 20 W1 levels beaten, but < 40 stars in W1: jump to first W1 stage with < 3 stars
+      for (let i = 0; i < W1_COUNT; i++) {
+        if ((state.levelStars[i] || 0) < 3) return i;
+      }
+      return W1_COUNT - 1;
+    }
+
+    function getActiveSkin() {
+      return SKINS.find(s => s.id === state.selectedSkin) || SKINS[0];
+    }
+
+    function saveProgress() {
+      SafeStore.set('skyhook_stars_v9', JSON.stringify(state.levelStars));
+      SafeStore.set('skyhook_unlocked_v9', String(state.highestUnlocked));
+      SafeStore.set('skyhook_skin_v9', state.selectedSkin);
+      updateMenuLabels();
+    }
+
+    function updateMenuLabels() {
+      document.getElementById('menuStarTotal').textContent = getTotalStars();
+      document.getElementById('shopStarTotal').textContent = getTotalStars();
+      const muteIcon = SFX.muted ? '🔇' : '🔊';
+      document.getElementById('btnMenuCornerMute').innerHTML = `<span>${muteIcon}</span>`;
+      document.getElementById('btnMuteMenu').innerHTML = `<span>${muteIcon}</span>`;
+      document.getElementById('btnHudMute').innerHTML = `<span>${muteIcon}</span>`;
+
+      const targetIdx = getBestPlayableLevelIndex();
+      if (targetIdx >= W1_COUNT) {
+        document.getElementById('btnPlay').innerHTML = `<span>▶ PLAY WORLD 2 • LVL ${targetIdx - W1_COUNT + 1}</span>`;
+      } else if (getWorld1BeatenCount() >= W1_COUNT && !isWorld2Unlocked()) {
+        document.getElementById('btnPlay').innerHTML = `<span>★ EARN W1 STARS (${getWorld1Stars()}/40★)</span>`;
+      } else {
+        document.getElementById('btnPlay').innerHTML = `<span>▶ PLAY LEVEL ${targetIdx + 1}</span>`;
+      }
+    }
+
+    function loadLevelData(idx, isFreshStart) {
+      const def = LEVELS[idx];
+      levelTime = 0;
+      holding = false;
+      latchBuffer = 0;
+      particles = [];
+      popups = [];
+
+      player.x = def.start.x;
+      player.y = def.start.y;
+      player.vx = def.start.vx;
+      player.vy = def.start.vy;
+      player.angle = 0;
+      player.angVel = 0;
+      player.tucked = false;
+      player.flipDir = 1;
+      player.flipAccum = 0;
+      player.flipCount = 0;
+      player.totalFlips = 0;
+      player.score = 0;
+      player.anchor = null;
+      player.targetAnchor = null;
+      player.lastReleasedAnchorId = -1;
+      player.regrabCD = 0;
+      player.sx = 0.78;
+      player.sy = 1.26;
+      player.inInvGrav = false;
+      player.portalCD = 0;
+
+      world.startPad = { x: def.start.x, y: def.start.y + 18, w: 94, comp: 1 };
+      world.anchors = def.anchors.map((a, i) => ({
+        id: i, x: a.x, y: a.y, bx: a.x, by: a.y, vx: 0, vy: 0,
+        type: a.type || 'normal', moveX: a.moveX || 0, moveY: a.moveY || 0,
+        orbitR: a.orbitR || 0, speed: a.speed || 2, phase: a.phase || i * 1.1,
+        period: a.period || 2.4, shockState: 'safe', breakT: 0, cracked: false, broken: false
+      }));
+      world.trampolines = (def.trampolines || []).map(t => ({ ...t, comp: 0 }));
+      world.bumpers = (def.bumpers || []).map(b => ({ ...b, pulse: 0 }));
+      world.glassWalls = (def.glassWalls || []).map(g => ({ ...g, broken: false }));
+      world.switches = (def.switches || []).map(s => ({ ...s, hit: false }));
+      world.laserGates = (def.laserGates || []).map(lg => ({ ...lg, open: false }));
+      world.pulsingLasers = (def.pulsingLasers || []).map(pl => ({ ...pl, state: 'off' }));
+      world.rotatingLasers = (def.rotatingLasers || []).map(rl => ({ ...rl }));
+      world.wreckingBalls = (def.wreckingBalls || []).map(wb => ({ ...wb, x: wb.px, y: wb.py + wb.len }));
+      world.sawblades = (def.sawblades || []).map(sb => ({ ...sb, x: sb.x1, y: sb.y1 }));
+      world.winds = (def.winds || []).map(w => ({ ...w }));
+      world.hazards = (def.hazards || []).map(h => ({ ...h }));
+      world.boostRings = (def.boostRings || []).map(br => ({ ...br, cd: 0 }));
+      world.portals = (def.portals || []).map(pt => ({ ...pt }));
+      world.gravityZones = (def.gravityZones || []).map(gz => ({ ...gz }));
+      world.repulsors = (def.repulsors || []).map(rp => ({ ...rp }));
+      world.chaser = def.chaser ? { x: def.chaser.x, speed: def.chaser.speed } : null;
+      world.stars = def.stars.map(s => ({ x: s.x, y: s.y, got: false }));
+      world.finish = {
+        x: def.finish.x, y: def.finish.y, bx: def.finish.x,
+        w: def.finish.w, moveX: def.finish.moveX || 0, speed: def.finish.speed || 0
+      };
+      world.deathY = 850;
+
+      cam.dynZoom = 0.94;
+      cam.zoom = (viewH / BASE_H) * cam.dynZoom;
+      cam.x = player.x - (viewW / cam.zoom) * 0.28;
+      cam.y = player.y - (viewH / cam.zoom) * 0.56;
+
+      refreshHUD();
+      document.getElementById('comboBanner').classList.add('hidden');
+      comboTimer = 0;
+
+      if (isFreshStart && def.banner) {
+        showBanner(def.banner, 4.4);
+      } else {
+        document.getElementById('bannerOverlay').classList.add('hidden');
+        bannerTimer = 0;
+      }
+
+      const hintEl = document.getElementById('controlHint');
+      if (isFreshStart && def.hint) {
+        hintEl.textContent = def.hint;
+        hintEl.classList.remove('hidden');
+      } else {
+        hintEl.classList.add('hidden');
+      }
+    }
+
+    function showBanner(text, dur = 3.8) {
+      const el = document.getElementById('bannerOverlay');
+      el.textContent = text;
+      el.classList.remove('hidden');
+      bannerTimer = dur;
+    }
+
+    function showCombo(text) {
+      const el = document.getElementById('comboBanner');
+      el.textContent = text;
+      el.classList.remove('hidden');
+      comboTimer = 1.4;
+    }
+
+    function refreshHUD() {
+      const isW2 = state.levelIdx >= W1_COUNT;
+      const localNum = isW2 ? (state.levelIdx - W1_COUNT + 1) : (state.levelIdx + 1);
+      document.getElementById('hudLevel').textContent = `${isW2 ? 'W2' : 'W1'} • ${localNum}/20`;
+      const got = world.stars.filter(s => s.got).length;
+      document.getElementById('hudStars').textContent = `★ ${got}/3`;
+      document.getElementById('hudScore').textContent = `${player.score} PTS`;
+
+      const swPill = document.getElementById('hudSwitches');
+      if (world.switches.length > 0) {
+        swPill.classList.remove('hidden');
+        const hit = world.switches.filter(s => s.hit).length;
+        swPill.textContent = `🔘 ${hit}/${world.switches.length}`;
+      } else {
+        swPill.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 4. SCREEN & MODAL NAVIGATION + FAIL-SAFE BUTTON BINDINGS
+    // =========================================================================
+    function syncCanvasInputMode() {
+      const anyOverlayVisible =
+        !document.getElementById('menuScreen').classList.contains('hidden') ||
+        !document.getElementById('levelsScreen').classList.contains('hidden') ||
+        !document.getElementById('skinsScreen').classList.contains('hidden') ||
+        !document.getElementById('winScreen').classList.contains('hidden');
+      canvas.classList.toggle('playing', state.mode === 'playing' && !anyOverlayVisible);
+    }
+
+    function hideAllOverlays() {
+      document.getElementById('menuScreen').classList.add('hidden');
+      document.getElementById('levelsScreen').classList.add('hidden');
+      document.getElementById('skinsScreen').classList.add('hidden');
+      document.getElementById('winScreen').classList.add('hidden');
+    }
+
+    function startLevel(idx) {
+      SFX.init();
+      SFX.click();
+      let target = clamp(idx, 0, LEVELS.length - 1);
+      if (!isLevelUnlocked(target)) {
+        target = getBestPlayableLevelIndex();
+      }
+      state.levelIdx = target;
+      state.failsOnLevel = 0;
+      state.mode = 'playing';
+      hideAllOverlays();
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('skipAdWrap').classList.add('hidden');
+      syncCanvasInputMode();
+      loadLevelData(target, true);
+      Poki.start();
+    }
+
+    function restartCurrentLevel() {
+      SFX.click();
+      state.mode = 'playing';
+      document.getElementById('winScreen').classList.add('hidden');
+      syncCanvasInputMode();
+      loadLevelData(state.levelIdx, false);
+      Poki.start();
+    }
+
+    function advanceToNextLevel() {
+      SFX.click();
+      let next = state.levelIdx + 1 < LEVELS.length ? state.levelIdx + 1 : 0;
+      if (next >= W1_COUNT && !isWorld2Unlocked()) {
+        next = getBestPlayableLevelIndex();
+      }
+      if (state.completedSinceAd >= 3) {
+        state.completedSinceAd = 0;
+        Poki.commercial(() => startLevel(next));
+      } else {
+        startLevel(next);
+      }
+    }
+
+    function triggerSkipRewarded() {
+      SFX.click();
+      Poki.rewarded((ok) => {
+        if (!ok) return;
+        const maxAllowed = isWorld2Unlocked() ? LEVELS.length - 1 : W1_COUNT - 1;
+        const next = Math.min(maxAllowed, state.levelIdx + 1);
+        state.highestUnlocked = Math.max(state.highestUnlocked, next + 1);
+        saveProgress();
+        startLevel(next);
+      });
+    }
+
+    function openMainMenu() {
+      SFX.click();
+      holding = false;
+      state.mode = 'menu';
+      Poki.stop();
+      hideAllOverlays();
+      document.getElementById('hud').classList.add('hidden');
+      document.getElementById('skipAdWrap').classList.add('hidden');
+      document.getElementById('bannerOverlay').classList.add('hidden');
+      document.getElementById('comboBanner').classList.add('hidden');
+      document.getElementById('controlHint').classList.add('hidden');
+      document.getElementById('menuScreen').classList.remove('hidden');
+      updateMenuLabels();
+      syncCanvasInputMode();
+    }
+
+    function closeModalsToMenu() {
+      SFX.click();
+      document.getElementById('levelsScreen').classList.add('hidden');
+      document.getElementById('skinsScreen').classList.add('hidden');
+      document.getElementById('menuScreen').classList.remove('hidden');
+      updateMenuLabels();
+      syncCanvasInputMode();
+    }
+
+    function toggleMute() {
+      SFX.muted = !SFX.muted;
+      SafeStore.set('skyhook_muted', SFX.muted ? '1' : '0');
+      SFX.suspend(SFX.muted);
+      if (!SFX.muted) SFX.click();
+      updateMenuLabels();
+    }
+
+    function bindButton(id, fn) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      let lastTap = 0;
+      const handler = (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        const now = Date.now();
+        if (now - lastTap < 240) return;
+        lastTap = now;
+        fn();
+      };
+      el.addEventListener('click', handler, false);
+      el.addEventListener('touchend', handler, { passive: true });
+    }
+
+    function renderLevelsGrid() {
+      const grid = document.getElementById('levelGrid');
+      const lockMsg = document.getElementById('lockMessage');
+      const gateBox = document.getElementById('w2GateBox');
+      const legend = document.getElementById('worldLegend');
+      const tab1 = document.getElementById('btnTabWorld1');
+      const tab2 = document.getElementById('btnTabWorld2');
+
+      const w1Stars = getWorld1Stars();
+      const w1Beaten = getWorld1BeatenCount();
+      const w2Stars = getWorld2Stars();
+      const w2Open = isWorld2Unlocked();
+
+      tab1.innerHTML = `<span>🌍 WORLD 1 (${w1Stars}/60 ★)</span>`;
+      tab2.innerHTML = w2Open
+        ? `<span>🔥 WORLD 2 (${w2Stars}/60 ★)</span>`
+        : `<span>🔥 WORLD 2 (🔒 ${w1Stars}/40★)</span>`;
+
+      tab1.classList.toggle('active', state.selectedWorldTab === 1);
+      tab2.classList.toggle('w2-active', state.selectedWorldTab === 2);
+
+      grid.innerHTML = '';
+
+      if (state.selectedWorldTab === 2 && !w2Open) {
+        gateBox.classList.remove('hidden');
+        lockMsg.textContent = 'Complete both requirements below to unlock World 2!';
+        const clearOk = w1Beaten >= W1_COUNT;
+        const starsOk = w1Stars >= W2_REQ_STARS;
+        const clearValEl = document.getElementById('reqW1ClearVal');
+        const starsValEl = document.getElementById('reqW1StarsVal');
+        clearValEl.textContent = `${clearOk ? '✓ ' : ''}${w1Beaten} / 20`;
+        clearValEl.style.color = clearOk ? '#34d399' : '#fbbf24';
+        starsValEl.textContent = `${starsOk ? '✓ ' : ''}${w1Stars} / 40 ★`;
+        starsValEl.style.color = starsOk ? '#34d399' : '#fbbf24';
+        legend.textContent = '🌋 Volcanic Core • 🪼 Bioluminescent Abyss • 🌑 Solar Eclipse • 🌌 Singularity Nexus';
+        return;
+      }
+
+      gateBox.classList.add('hidden');
+      lockMsg.textContent = state.selectedWorldTab === 1
+        ? 'Beat all 20 levels & earn 40★ in World 1 to unlock World 2!'
+        : 'World 2: Overdrive Realms — Conquer all 20 extreme stages!';
+
+      legend.textContent = state.selectedWorldTab === 1
+        ? '🟠 Sunset Canyon • 🟣 Neon City • 🔵 Cloud Citadel • 🟢 Cyber Aurora'
+        : '🌋 Volcanic Core • 🪼 Bioluminescent Abyss • 🌑 Solar Eclipse • 🌌 Singularity Nexus';
+
+      const startIdx = state.selectedWorldTab === 1 ? 0 : W1_COUNT;
+      const endIdx = startIdx + W1_COUNT;
+
+      for (let i = startIdx; i < endIdx; i++) {
+        const displayNum = (i - startIdx) + 1;
+        const unlocked = isLevelUnlocked(i);
+        const stars = state.levelStars[i] || 0;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'lvl-card' + (!unlocked ? ' locked' : stars > 0 ? ' completed' : '');
+        btn.innerHTML = unlocked
+          ? `<span style="font-weight:900;font-size:1.05rem;">${displayNum}</span><span style="font-size:0.75rem;color:#fbbf24;">${'★'.repeat(stars) + '☆'.repeat(3 - stars)}</span>`
+          : `<span style="font-size:1.05rem;">🔒</span><span style="font-size:0.7rem;color:#64748b;">LVL ${displayNum}</span>`;
+
+        let lastCardTap = 0;
+        const onCardTap = (e) => {
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          const now = Date.now();
+          if (now - lastCardTap < 240) return;
+          lastCardTap = now;
+          if (!unlocked) {
+            SFX.locked();
+            const reqDisplay = Math.max(1, state.highestUnlocked - startIdx);
+            lockMsg.textContent = `🔒 Beat World ${state.selectedWorldTab} Level ${reqDisplay} first!`;
+            btn.classList.remove('shake-card');
+            void btn.offsetWidth;
+            btn.classList.add('shake-card');
+            return;
+          }
+          startLevel(i);
+        };
+        btn.addEventListener('click', onCardTap, false);
+        btn.addEventListener('touchend', onCardTap, { passive: true });
+        grid.appendChild(btn);
+      }
+    }
+
+    function openLevelsModal() {
+      SFX.click();
+      state.selectedWorldTab = (state.levelIdx >= W1_COUNT && isWorld2Unlocked()) ? 2 : 1;
+      renderLevelsGrid();
+      document.getElementById('menuScreen').classList.add('hidden');
+      document.getElementById('levelsScreen').classList.remove('hidden');
+      syncCanvasInputMode();
+    }
+
+    function openSkinsModal() {
+      SFX.click();
+      const tot = getTotalStars();
+      document.getElementById('shopStarTotal').textContent = tot;
+      const grid = document.getElementById('skinGrid');
+      grid.innerHTML = '';
+
+      SKINS.forEach(s => {
+        const unlocked = tot >= s.req;
+        const selected = state.selectedSkin === s.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'skin-card' + (selected ? ' selected' : '') + (!unlocked ? ' locked' : '');
+        btn.innerHTML = `
+          <canvas class="skin-swatch" aria-hidden="true"></canvas>
+          <div style="min-width:0;">
+            <div style="font-weight:900;font-size:0.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name}</div>
+            <div style="font-size:0.74rem;font-weight:700;color:${unlocked ? '#34d399' : '#fbbf24'};">
+              ${selected ? '✓ EQUIPPED' : unlocked ? 'Tap to Equip' : `🔒 Requires ${s.req} ★`}
+            </div>
+          </div>
+        `;
+        renderSkinAvatarCanvas(btn.querySelector('canvas.skin-swatch'), s);
+
+        let lastSkinTap = 0;
+        const onPick = (e) => {
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          const now = Date.now();
+          if (now - lastSkinTap < 240) return;
+          lastSkinTap = now;
+          if (!unlocked) { SFX.locked(); return; }
+          state.selectedSkin = s.id;
+          saveProgress();
+          SFX.star();
+          openSkinsModal();
+        };
+        btn.addEventListener('click', onPick, false);
+        btn.addEventListener('touchend', onPick, { passive: true });
+        grid.appendChild(btn);
+      });
+
+      document.getElementById('menuScreen').classList.add('hidden');
+      document.getElementById('skinsScreen').classList.remove('hidden');
+      syncCanvasInputMode();
+    }
+
+    function bindAllUIButtons() {
+      bindButton('btnPlay', () => startLevel(getBestPlayableLevelIndex()));
+      bindButton('btnLevels', openLevelsModal);
+      bindButton('btnTabWorld1', () => { SFX.click(); state.selectedWorldTab = 1; renderLevelsGrid(); });
+      bindButton('btnTabWorld2', () => {
+        if (!isWorld2Unlocked()) SFX.locked();
+        else SFX.click();
+        state.selectedWorldTab = 2;
+        renderLevelsGrid();
+      });
+      bindButton('btnGoEarnW1', () => startLevel(getBestPlayableLevelIndex()));
+      bindButton('btnSkins', openSkinsModal);
+      bindButton('btnMenuCornerMute', toggleMute);
+      bindButton('btnMuteMenu', toggleMute);
+      bindButton('btnCloseLevels', closeModalsToMenu);
+      bindButton('btnCloseSkins', closeModalsToMenu);
+      bindButton('btnHudMenu', openMainMenu);
+      bindButton('btnHudRestart', restartCurrentLevel);
+      bindButton('btnHudMute', toggleMute);
+      bindButton('btnSkipLevel', triggerSkipRewarded);
+      bindButton('btnNextLevel', advanceToNextLevel);
+      bindButton('btnReplayLevel', () => startLevel(state.levelIdx));
+      bindButton('btnWinMenu', openMainMenu);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bindAllUIButtons);
+    } else {
+      bindAllUIButtons();
+    }
+
+    // =========================================================================
+    // 5. CANVAS-ONLY GAMEPLAY INPUT & POKI KEYBOARD HANDLING
+    // =========================================================================
+    function handlePressDown() {
+      SFX.init();
+      if (state.mode !== 'playing' || holding || Poki.inAdBreak) return;
+      holding = true;
+      latchBuffer = 0.22;
+
+      const cand = findNearestAnchor(35);
+      if (cand) {
+        attachAnchor(cand);
+        latchBuffer = 0;
+      } else {
+        player.tucked = true;
+        player.flipDir = player.vx < -40 ? -1 : 1;
+        player.sx = 0.84;
+        player.sy = 0.84;
+      }
+    }
+
+    function handlePressUp() {
+      if (!holding) return;
+      holding = false;
+      latchBuffer = 0;
+      if (state.mode !== 'playing') return;
+
+      if (player.anchor) detachAnchor();
+      if (player.tucked) {
+        player.tucked = false;
+        player.sx = 1.18;
+        player.sy = 0.84;
+        if (Math.abs(player.angle) <= (42 * Math.PI) / 180) {
+          player.angle *= 0.35;
+          player.angVel *= 0.1;
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.mode !== 'playing') return;
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      handlePressDown();
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      if (state.mode !== 'playing') return;
+      e.preventDefault();
+      handlePressUp();
+    });
+    canvas.addEventListener('pointercancel', () => {
+      if (state.mode === 'playing') handlePressUp();
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (state.mode !== 'playing' || e.button !== 0) return;
+      e.preventDefault();
+      handlePressDown();
+    });
+    canvas.addEventListener('mouseup', () => {
+      if (state.mode === 'playing') handlePressUp();
+    });
+    canvas.addEventListener('touchstart', (e) => {
+      if (state.mode !== 'playing') return;
+      e.preventDefault();
+      handlePressDown();
+    }, { passive: false });
+    canvas.addEventListener('touchend', (e) => {
+      if (state.mode !== 'playing') return;
+      e.preventDefault();
+      handlePressUp();
+    }, { passive: false });
+
+    // Poki QA: Prevent default page scrolling/zooming on game keys
+    window.addEventListener('keydown', (e) => {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        if (state.mode === 'playing' && !e.repeat) {
+          handlePressDown();
+        } else if (state.mode === 'complete' && !e.repeat && !document.getElementById('winScreen').classList.contains('hidden')) {
+          advanceToNextLevel();
+        }
+      } else if (e.code === 'Enter') {
+        if (state.mode === 'complete' && !e.repeat && !document.getElementById('winScreen').classList.contains('hidden')) {
+          advanceToNextLevel();
+        }
+      } else if (e.code === 'KeyR' && (state.mode === 'playing' || state.mode === 'respawning')) {
+        restartCurrentLevel();
+      } else if (e.code === 'KeyM' && !e.repeat) {
+        toggleMute();
+      }
+    }, { passive: false });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') handlePressUp();
+    });
+
+    // =========================================================================
+    // 6. 120HZ BI-DIRECTIONAL PENDULUM & 16-OBSTACLE SIMULATION
+    // =========================================================================
+    function findNearestAnchor(extraR = 0) {
+      let best = null, bestScore = Infinity;
+      for (const a of world.anchors) {
+        if (a.broken) continue;
+        if (a.type === 'shock' && a.shockState === 'active') continue;
+        if (a.id === player.lastReleasedAnchorId && player.regrabCD > 0) continue;
+        const dx = a.x - player.x, dy = a.y - player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= GRAPPLE_R + extraR) {
+          const score = dist - (dx >= -40 ? 120 : 0) + (a.id === player.lastReleasedAnchorId ? 150 : 0);
+          if (score < bestScore) { bestScore = score; best = a; }
+        }
+      }
+      return best;
+    }
+
+    function attachAnchor(a) {
+      player.anchor = a;
+      player.tucked = false;
+      const dx = player.x - a.x, dy = player.y - a.y;
+      const L = Math.hypot(dx, dy) || 1;
+      const theta = Math.atan2(dx, dy);
+      const tx = Math.cos(theta), ty = -Math.sin(theta);
+      const rawVtan = player.vx * tx + player.vy * ty;
+      const spd = Math.hypot(player.vx, player.vy);
+      const dir = Math.abs(rawVtan) > 12 ? Math.sign(rawVtan) : (player.vx < 0 ? -1 : 1);
+      const vTan = spd > 180 ? dir * Math.max(Math.abs(rawVtan), spd * 0.90) : rawVtan;
+
+      player.ropeLen = L;
+      player.targetLen = clamp(L, 140, 225);
+      player.theta = theta;
+      player.omega = vTan / L;
+      player.vx = vTan * tx;
+      player.vy = vTan * ty;
+      player.sx = 1.14;
+      player.sy = 0.88;
+      SFX.grapple(a.type === 'boost');
+      addParticles(a.x, a.y, 12, a.type === 'boost' ? ['#fb923c', '#fde047'] : ['#38bdf8', '#fff'], 60, 210);
+    }
+
+    function getReleaseVel(a) {
+      const mult = (a && a.type === 'boost') ? 1.42 : 1.12;
+      const vTan = player.omega * player.ropeLen;
+      return {
+        vx: vTan * Math.cos(player.theta) * mult + (a ? a.vx * 0.65 : 0),
+        vy: -vTan * Math.sin(player.theta) * mult + (a ? a.vy * 0.65 : 0)
+      };
+    }
+
+    function detachAnchor() {
+      const a = player.anchor;
+      if (!a) return;
+      const rel = getReleaseVel(a);
+      player.lastReleasedAnchorId = a.id;
+      player.regrabCD = 0.22;
+      player.anchor = null;
+      player.vx = rel.vx;
+      player.vy = rel.vy;
+      player.angVel = Math.sign(rel.vx || 1) * 1.4;
+      player.sx = 0.83;
+      player.sy = 1.19;
+      SFX.release(a.type === 'boost');
+      if (a.type === 'boost') {
+        shake(6, 0.14);
+        addPopup(player.x, player.y - 26, 'TURBO SLINGSHOT!', '#fb923c');
+        addParticles(player.x, player.y, 20, ['#fb923c', '#fef08a', '#ef4444'], 90, 310);
+      }
+      if (state.levelIdx === 0) document.getElementById('controlHint').classList.add('hidden');
+    }
+
+    function addParticles(x, y, n, cols, minS, maxS, shape = 'circle') {
+      for (let i = 0; i < n; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = minS + Math.random() * (maxS - minS);
+        particles.push({
+          x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+          life: 0.28 + Math.random() * 0.36, maxLife: 0.64,
+          r: 2.5 + Math.random() * 3.8, col: cols[i % cols.length],
+          shape, rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 14
+        });
+      }
+    }
+
+    function addPopup(x, y, text, col = '#fff') {
+      popups.push({ x, y, text, col, life: 1.0 });
+    }
+
+    function shake(mag, dur) {
+      shakeMag = Math.max(shakeMag, mag);
+      shakeTime = Math.max(shakeTime, dur);
+    }
+
+    function crashPlayer(reason) {
+      if (state.mode !== 'playing') return;
+      state.mode = 'respawning';
+      respawnTimer = 0.25;
+      holding = false;
+      player.anchor = null;
+      state.failsOnLevel++;
+      SFX.crash();
+      shake(8, 0.22);
+      const skin = getActiveSkin();
+      addParticles(player.x, player.y, 24, [skin.suit, skin.accent, '#fff', '#f87171'], 70, 320);
+      addPopup(player.x, player.y - 20, reason, '#f87171');
+      if (state.failsOnLevel >= 5) {
+        document.getElementById('skipAdWrap').classList.remove('hidden');
+      }
+    }
+
+    function completeLevel(perfect) {
+      if (state.mode !== 'playing') return;
+      state.mode = 'complete';
+      holding = false;
+      player.anchor = null;
+      player.vx = 0;
+      player.vy = 0;
+      player.angle = 0;
+      player.sx = 1.28;
+      player.sy = 0.74;
+      syncCanvasInputMode();
+
+      const wasW2Open = isWorld2Unlocked();
+
+      if (perfect) {
+        player.score += 300;
+        addPopup(player.x, player.y - 42, 'PERFECT LANDING! +300', '#fbbf24');
+        addParticles(player.x, player.y, 40, ['#fbbf24', '#34d399', '#38bdf8', '#f43f5e', '#fff'], 90, 380, 'confetti');
+      } else {
+        addPopup(player.x, player.y - 34, 'LANDED!', '#34d399');
+        addParticles(player.x, player.y, 26, ['#34d399', '#38bdf8', '#fbbf24', '#fff'], 70, 300, 'confetti');
+      }
+
+      const gotStars = Math.max(1, world.stars.filter(s => s.got).length);
+      if (gotStars > state.levelStars[state.levelIdx]) {
+        state.levelStars[state.levelIdx] = gotStars;
+      }
+
+      const nowW2Open = isWorld2Unlocked();
+      if (state.levelIdx < W1_COUNT - 1) {
+        state.highestUnlocked = Math.max(state.highestUnlocked, state.levelIdx + 2);
+      } else if (state.levelIdx === W1_COUNT - 1 && nowW2Open) {
+        state.highestUnlocked = Math.max(state.highestUnlocked, W1_COUNT + 1);
+      } else if (state.levelIdx >= W1_COUNT && state.levelIdx + 2 <= LEVELS.length) {
+        state.highestUnlocked = Math.max(state.highestUnlocked, state.levelIdx + 2);
+      }
+
+      saveProgress();
+      Poki.stop();
+      state.completedSinceAd++;
+      SFX.victory();
+
+      document.getElementById('skipAdWrap').classList.add('hidden');
+      document.getElementById('controlHint').classList.add('hidden');
+      document.getElementById('bannerOverlay').classList.add('hidden');
+
+      setTimeout(() => {
+        const isW2 = state.levelIdx >= W1_COUNT;
+        const localNum = isW2 ? (state.levelIdx - W1_COUNT + 1) : (state.levelIdx + 1);
+        const justUnlockedW2 = !wasW2Open && nowW2Open;
+
+        document.getElementById('completeTitle').textContent = justUnlockedW2
+          ? 'WORLD 2 UNLOCKED!'
+          : perfect
+            ? 'PERFECT CLEAR!'
+            : `W${isW2 ? 2 : 1} LEVEL ${localNum} CLEAR!`;
+
+        if (state.levelIdx === W1_COUNT - 1 && !nowW2Open) {
+          document.getElementById('completeSub').textContent =
+            `World 2 Locked: Need 40★ in World 1 (${getWorld1Stars()}/40★)`;
+        } else if (justUnlockedW2) {
+          document.getElementById('completeSub').textContent = '20 Extreme Overdrive Levels Unlocked!';
+        } else {
+          document.getElementById('completeSub').textContent = LEVELS[state.levelIdx].name;
+        }
+
+        document.getElementById('completeStars').textContent = '★'.repeat(gotStars) + '☆'.repeat(3 - gotStars);
+        document.getElementById('completeFlips').textContent = `Flips: ${player.totalFlips}`;
+        document.getElementById('completeScore').textContent = `Score: ${player.score}`;
+
+        const nextBtn = document.getElementById('btnNextLevel');
+        if (state.levelIdx === W1_COUNT - 1 && !nowW2Open) {
+          nextBtn.innerHTML = `<span>★ EARN MORE W1 STARS (${getWorld1Stars()}/40★)</span>`;
+        } else if (state.levelIdx === W1_COUNT - 1 && nowW2Open) {
+          nextBtn.innerHTML = '<span>🔥 ENTER WORLD 2 • LVL 1 ▶</span>';
+        } else if (state.levelIdx + 1 < LEVELS.length) {
+          const nextIsW2 = (state.levelIdx + 1) >= W1_COUNT;
+          const nextLocal = nextIsW2 ? (state.levelIdx + 2 - W1_COUNT) : (state.levelIdx + 2);
+          nextBtn.innerHTML = `<span>W${nextIsW2 ? 2 : 1} • LEVEL ${nextLocal} ▶</span>`;
+        } else {
+          nextBtn.innerHTML = '<span>🏆 ALL 40 LEVELS CONQUERED!</span>';
+        }
+
+        document.getElementById('winScreen').classList.remove('hidden');
+        syncCanvasInputMode();
+      }, 420);
+    }
+
+    function stepWorld(dt) {
+      levelTime += dt;
+      world.startPad.comp += (0 - world.startPad.comp) * 10 * dt;
+      if (player.regrabCD > 0) player.regrabCD = Math.max(0, player.regrabCD - dt);
+      if (player.portalCD > 0) player.portalCD = Math.max(0, player.portalCD - dt);
+      if (latchBuffer > 0) latchBuffer = Math.max(0, latchBuffer - dt);
+
+      // Update Anchors
+      for (const a of world.anchors) {
+        const px = a.x, py = a.y;
+        if (a.orbitR > 0) {
+          const ang = levelTime * a.speed + a.phase;
+          a.x = a.bx + Math.cos(ang) * a.orbitR;
+          a.y = a.by + Math.sin(ang) * a.orbitR;
+        } else {
+          if (a.moveX) a.x = a.bx + Math.sin(levelTime * a.speed + a.phase) * a.moveX;
+          if (a.moveY) a.y = a.by + Math.cos(levelTime * a.speed + a.phase) * a.moveY;
+        }
+        a.vx = (a.x - px) / dt;
+        a.vy = (a.y - py) / dt;
+
+        if (a.type === 'shock') {
+          const cyc = (levelTime + a.phase) % a.period;
+          const safeEnd = a.period * 0.52;
+          if (cyc < safeEnd) a.shockState = 'safe';
+          else if (cyc < safeEnd + 0.65) a.shockState = 'warning';
+          else {
+            a.shockState = 'active';
+            if (player.anchor === a) {
+              SFX.shockZap();
+              crashPlayer('ELECTROCUTED!');
+              return;
+            }
+          }
+        }
+
+        if (a.type === 'fragile' && player.anchor === a && !a.broken) {
+          a.breakT += dt;
+          if (!a.cracked && a.breakT >= 0.12) { a.cracked = true; SFX.crack(); }
+          if (a.breakT >= 0.85) {
+            a.broken = true;
+            player.lastReleasedAnchorId = a.id;
+            player.regrabCD = 0.25;
+            player.anchor = null;
+            holding = false;
+            SFX.snap();
+            shake(6, 0.16);
+            addParticles(a.x, a.y, 18, ['#ef4444', '#fca5a5'], 70, 260, 'shard');
+            addPopup(a.x, a.y - 20, 'SNAPPED!', '#fca5a5');
+          }
+        }
+      }
+
+      // Update Moving Gizmos
+      for (const t of world.trampolines) t.comp += (0 - t.comp) * 14 * dt;
+      for (const b of world.bumpers) b.pulse = Math.max(0, b.pulse - dt * 5);
+      for (const br of world.boostRings) if (br.cd > 0) br.cd = Math.max(0, br.cd - dt);
+      for (const pl of world.pulsingLasers) {
+        const cyc = (levelTime + pl.phase) % pl.period;
+        const offEnd = pl.period * 0.48;
+        pl.state = cyc < offEnd ? 'off' : cyc < offEnd + 0.4 ? 'warning' : 'active';
+      }
+      for (const rl of world.rotatingLasers) rl.angle += rl.speed * dt;
+      for (const wb of world.wreckingBalls) {
+        const ang = Math.sin(levelTime * wb.speed + wb.phase) * wb.maxAmp;
+        wb.x = wb.px + Math.sin(ang) * wb.len;
+        wb.y = wb.py + Math.cos(ang) * wb.len;
+      }
+      for (const sb of world.sawblades) {
+        const u = 0.5 + 0.5 * Math.sin(levelTime * sb.speed + sb.phase);
+        sb.x = sb.x1 + (sb.x2 - sb.x1) * u;
+        sb.y = sb.y1 + (sb.y2 - sb.y1) * u;
+      }
+      if (world.finish.moveX) {
+        world.finish.x = world.finish.bx + Math.sin(levelTime * world.finish.speed) * world.finish.moveX;
+      }
+      if (world.chaser && state.mode === 'playing') {
+        world.chaser.x += world.chaser.speed * dt;
+      }
+
+      if (state.mode !== 'playing') return;
+
+      // Gravity Inversion Check
+      let invGrav = false;
+      for (const gz of world.gravityZones) {
+        if (player.x >= gz.x && player.x <= gz.x + gz.w && player.y >= gz.y && player.y <= gz.y + gz.h) {
+          invGrav = true;
+          break;
+        }
+      }
+      if (invGrav !== player.inInvGrav) {
+        player.inInvGrav = invGrav;
+        SFX.gravFlip(invGrav);
+        addPopup(player.x, player.y - 26, invGrav ? 'ANTI-GRAVITY!' : 'NORMAL GRAVITY', invGrav ? '#c084fc' : '#38bdf8');
+      }
+
+      if (holding && !player.anchor) {
+        const cand = findNearestAnchor(latchBuffer > 0 ? 35 : 0);
+        if (cand) { attachAnchor(cand); latchBuffer = 0; }
+      }
+
+      if (player.anchor && !player.anchor.broken) {
+        const a = player.anchor;
+        const desiredL = clamp(player.targetLen * 0.35 + 185 * 0.65, 140, 225);
+        player.ropeLen += (desiredL - player.ropeLen) * Math.min(1, 6.5 * dt);
+        const L = player.ropeLen;
+        const effG = invGrav ? -GRAV : GRAV;
+        const alphaG = -(effG * Math.sin(player.theta)) / L;
+        const lowerArc = invGrav ? Math.cos(player.theta) < -0.15 : Math.cos(player.theta) > 0.15;
+        const curSpd = Math.abs(player.omega) * L;
+        const pDir = Math.abs(player.omega) > 0.06 ? Math.sign(player.omega) : 0;
+        const alphaPump = (lowerArc && curSpd < 850 && pDir !== 0) ? (pDir * 285) / L : 0;
+
+        player.omega = clamp((player.omega + (alphaG + alphaPump) * dt) * Math.pow(0.996, dt * 120), -970 / L, 970 / L);
+        player.theta += player.omega * dt;
+        player.x = a.x + L * Math.sin(player.theta);
+        player.y = a.y + L * Math.cos(player.theta);
+        const vTan = player.omega * L;
+        player.vx = vTan * Math.cos(player.theta) + a.vx * 0.3;
+        player.vy = -vTan * Math.sin(player.theta) + a.vy * 0.3;
+        const targA = -player.theta;
+        player.angle += Math.atan2(Math.sin(targA - player.angle), Math.cos(targA - player.angle)) * Math.min(1, 22 * dt);
+        player.flipAccum = 0;
+        player.flipCount = 0;
+      } else {
+        player.vy += GRAV * (invGrav ? -1 : 1) * (player.tucked ? 1.22 : 1.0) * dt;
+
+        // Wind Tunnels
+        for (const w of world.winds) {
+          if (player.x >= w.x && player.x <= w.x + w.w && player.y >= w.y && player.y <= w.y + w.h) {
+            player.vy += w.forceY * dt;
+            if (w.forceY < 0) player.vx += 55 * dt;
+          }
+        }
+
+        // Magnetic Repulsor Mines
+        for (const rp of world.repulsors) {
+          const dx = player.x - rp.x, dy = player.y - rp.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist <= player.r * 0.78 + rp.coreR) { crashPlayer('MAGNET CORE!'); return; }
+          if (dist <= rp.fieldR) {
+            const push = rp.force * (0.45 + (1 - dist / rp.fieldR) * 0.85);
+            player.vx += (dx / dist) * push * dt;
+            player.vy += (dy / dist) * push * dt;
+          }
+        }
+
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+
+        if (player.tucked) {
+          if (state.levelIdx === 1) document.getElementById('controlHint').classList.add('hidden');
+          player.angVel = player.flipDir * 12.6;
+          player.angle += player.angVel * dt;
+          player.flipAccum += Math.abs(player.angVel) * dt;
+          const flips = Math.floor((player.flipAccum + 0.35) / (Math.PI * 2));
+          if (flips > player.flipCount) {
+            player.flipCount = flips;
+            player.totalFlips++;
+            const pts = [100, 200, 450, 750, 1200][Math.min(flips - 1, 4)];
+            const lbl = ['', 'FLIP!', 'DOUBLE FLIP!', 'TRIPLE FLIP!', 'QUAD FLIP!'][Math.min(flips, 4)] || `${flips}x FLIP!`;
+            player.score += pts;
+            SFX.flip(flips);
+            showCombo(`${lbl} +${pts}`);
+            addPopup(player.x, player.y - 26, `${lbl} +${pts}`, '#fde047');
+            refreshHUD();
+          }
+        } else {
+          player.angle += player.angVel * dt;
+          player.angVel *= Math.pow(0.05, dt);
+          if (Math.abs(player.angle) < (38 * Math.PI) / 180) {
+            player.angle *= Math.pow(0.06, dt);
+          }
+        }
+      }
+
+      while (player.angle > Math.PI) player.angle -= Math.PI * 2;
+      while (player.angle < -Math.PI) player.angle += Math.PI * 2;
+      player.sx += (1 - player.sx) * 14 * dt;
+      player.sy += (1 - player.sy) * 14 * dt;
+      player.targetAnchor = findNearestAnchor(0);
+
+      // Stars
+      for (const s of world.stars) {
+        if (!s.got && Math.hypot(player.x - s.x, player.y - s.y) <= player.r + 22) {
+          s.got = true;
+          player.score += 250;
+          SFX.star();
+          addParticles(s.x, s.y, 18, ['#fbbf24', '#fef08a', '#fff'], 60, 210);
+          addPopup(s.x, s.y - 18, '+250 ★', '#fbbf24');
+          refreshHUD();
+        }
+      }
+
+      // Directional Boost Rings
+      for (const br of world.boostRings) {
+        if (br.cd <= 0 && Math.hypot(player.x - br.x, player.y - br.y) <= player.r + br.r) {
+          br.cd = 0.35;
+          player.anchor = null;
+          player.lastReleasedAnchorId = -1;
+          player.regrabCD = 0;
+          player.vx = Math.cos(br.angle) * br.speed;
+          player.vy = Math.sin(br.angle) * br.speed;
+          player.score += 120;
+          player.sx = 1.3;
+          player.sy = 0.72;
+          SFX.boostRing();
+          shake(5, 0.13);
+          addParticles(br.x, br.y, 22, ['#22d3ee', '#38bdf8', '#fef08a', '#fff'], 90, 310);
+          addPopup(br.x, br.y - 34, 'BOOST RING! +120', '#22d3ee');
+          refreshHUD();
+        }
+      }
+
+      // Wormhole Portals
+      if (player.portalCD <= 0) {
+        for (const pt of world.portals) {
+          if (Math.hypot(player.x - pt.x1, player.y - pt.y1) <= player.r + pt.r) {
+            player.portalCD = 0.28;
+            player.anchor = null;
+            player.lastReleasedAnchorId = -1;
+            player.regrabCD = 0;
+            const spd = Math.max(540, Math.hypot(player.vx, player.vy));
+            addParticles(pt.x1, pt.y1, 18, ['#22d3ee', '#fff'], 60, 250);
+            player.x = pt.x2;
+            player.y = pt.y2;
+            player.vx = Math.cos(pt.outAngle) * spd;
+            player.vy = Math.sin(pt.outAngle) * spd;
+            SFX.warp();
+            shake(4.5, 0.12);
+            addParticles(pt.x2, pt.y2, 22, ['#fb923c', '#fbbf24', '#fff'], 70, 280);
+            addPopup(pt.x2, pt.y2 - 34, 'WARP!', '#fb923c');
+            break;
+          }
+        }
+      }
+
+      // Mid-Air Switches
+      for (const sw of world.switches) {
+        if (!sw.hit && Math.hypot(player.x - sw.x, player.y - sw.y) <= player.r + sw.r + 6) {
+          sw.hit = true;
+          player.score += 100;
+          const allOpen = world.switches.every(item => item.hit);
+          if (allOpen) {
+            for (const lg of world.laserGates) lg.open = true;
+            addPopup(sw.x, sw.y - 26, 'GATE UNLOCKED! +100', '#34d399');
+          } else {
+            addPopup(sw.x, sw.y - 24, 'SWITCH HIT! +100', '#fbbf24');
+          }
+          SFX.switchHit(allOpen);
+          addParticles(sw.x, sw.y, 16, ['#34d399', '#fde047', '#fff'], 60, 210);
+          refreshHUD();
+        }
+      }
+
+      // Breakable Crystal Glass Walls
+      for (const g of world.glassWalls) {
+        if (g.broken) continue;
+        if (player.x + player.r >= g.x && player.x - player.r <= g.x + g.w &&
+            player.y + player.r >= g.y && player.y - player.r <= g.y + g.h) {
+          if (Math.hypot(player.vx, player.vy) > 560 || player.tucked) {
+            g.broken = true;
+            player.score += 150;
+            hitstop = 0.02;
+            shake(6, 0.15);
+            SFX.shatter();
+            addParticles(g.x + g.w * 0.5, player.y, 28, ['#bae6fd', '#38bdf8', '#fff'], 90, 350, 'shard');
+            addPopup(g.x, player.y - 28, 'GLASS SMASH! +150', '#7dd3fc');
+            refreshHUD();
+          } else {
+            player.x = g.x - player.r - 2;
+            player.vx = -Math.max(260, Math.abs(player.vx) * 0.75);
+            if (player.anchor) player.omega = -player.omega * 0.75;
+            addPopup(g.x, player.y - 26, 'TOO SLOW! BOOST OR SPIN!', '#bae6fd');
+          }
+        }
+      }
+
+      // Trampolines
+      for (const t of world.trampolines) {
+        const hw = t.w * 0.5;
+        if (player.vy >= 0 && Math.abs(player.x - t.x) <= hw + 10 &&
+            player.y + player.r >= t.y - 8 && player.y - player.r <= t.y + 18) {
+          player.y = t.y - player.r - 8;
+          player.vy = -t.power;
+          player.vx = Math.max(player.vx, 390);
+          player.anchor = null;
+          player.lastReleasedAnchorId = -1;
+          player.regrabCD = 0;
+          t.comp = 1;
+          hitstop = 0.016;
+          player.sx = 0.72;
+          player.sy = 1.34;
+          SFX.boing();
+          addParticles(player.x, t.y, 14, ['#34d399', '#fff'], 60, 210);
+        }
+      }
+
+      // 45-degree Pinball Bumpers
+      for (const b of world.bumpers) {
+        const dx = player.x - b.x, dy = player.y - b.y, d = Math.hypot(dx, dy);
+        if (d <= player.r + b.r) {
+          const nx = d > 0.01 ? dx / d : 0.707, ny = d > 0.01 ? dy / d : -0.707;
+          player.x = b.x + nx * (player.r + b.r + 3);
+          player.y = b.y + ny * (player.r + b.r + 3);
+          player.vx = Math.max(b.biasX, nx * b.boost * 0.72);
+          player.vy = Math.min(-560, ny * b.boost - 240);
+          player.anchor = null;
+          player.lastReleasedAnchorId = -1;
+          player.regrabCD = 0;
+          b.pulse = 1;
+          hitstop = 0.018;
+          SFX.bumper();
+          shake(5.5, 0.14);
+          addParticles(b.x, b.y, 16, ['#e879f9', '#38bdf8', '#fff'], 80, 270);
+          addPopup(b.x, b.y - 32, 'RICOCHET!', '#f0abfc');
+        }
+      }
+
+      // Lethal Hazards Check
+      for (const lg of world.laserGates) {
+        if (!lg.open && player.x + player.r * 0.75 >= lg.x && player.x - player.r * 0.75 <= lg.x + lg.w &&
+            player.y + player.r * 0.75 >= lg.y && player.y - player.r * 0.75 <= lg.y + lg.h) {
+          crashPlayer('GATE LOCKED! HIT SWITCHES!');
+          return;
+        }
+      }
+      for (const pl of world.pulsingLasers) {
+        if (pl.state === 'active' && segDist(player.x, player.y, pl.x1, pl.y1, pl.x2, pl.y2) <= player.r * 0.75 + 5) {
+          crashPlayer('LASER ZAP!');
+          return;
+        }
+      }
+      for (const rl of world.rotatingLasers) {
+        const arms = rl.arms || 2;
+        for (let k = 0; k < arms; k++) {
+          const ang = rl.angle + (k * Math.PI * 2) / arms;
+          if (segDist(player.x, player.y, rl.x, rl.y, rl.x + Math.cos(ang) * rl.len, rl.y + Math.sin(ang) * rl.len) <= player.r * 0.75 + 5) {
+            crashPlayer('BEAM HIT!');
+            return;
+          }
+        }
+      }
+      for (const wb of world.wreckingBalls) {
+        if (Math.hypot(player.x - wb.x, player.y - wb.y) <= player.r * 0.78 + wb.r) {
+          crashPlayer('WRECKED!');
+          return;
+        }
+      }
+      for (const sb of world.sawblades) {
+        if (Math.hypot(player.x - sb.x, player.y - sb.y) <= player.r * 0.78 + sb.r) {
+          crashPlayer('SAWBLADE!');
+          return;
+        }
+      }
+      for (const h of world.hazards) {
+        if (player.x + player.r * 0.72 >= h.x && player.x - player.r * 0.72 <= h.x + h.w &&
+            player.y + player.r * 0.72 >= h.y && player.y - player.r * 0.72 <= h.y + h.h) {
+          crashPlayer(h.spikes ? 'SPIKED!' : 'LASER HIT!');
+          return;
+        }
+      }
+      if (world.chaser && player.x - player.r * 0.75 <= world.chaser.x) {
+        crashPlayer('VAPORIZED!');
+        return;
+      }
+
+      // Finish Platform Landing (+/- 65-degree forgiving upright tolerance)
+      const fhw = world.finish.w * 0.5;
+      if (player.vy >= 0 && Math.abs(player.x - world.finish.x) <= fhw + 8 &&
+          player.y + player.r >= world.finish.y && player.y - player.r <= world.finish.y + 24) {
+        if (Math.abs(player.angle) <= (65 * Math.PI) / 180) {
+          player.y = world.finish.y - player.r;
+          completeLevel(Math.abs(player.x - world.finish.x) <= Math.min(28, fhw * 0.34));
+          return;
+        } else {
+          crashPlayer('BAD LANDING!');
+          return;
+        }
+      }
+
+      if (player.y > world.deathY) crashPlayer('FELL OUT!');
+    }
+
+    function updateFrame(rawDt) {
+      if (Poki.inAdBreak || document.hidden) return;
+      const dt = Math.min(rawDt, 0.05);
+
+      for (const c of clouds) {
+        c.x -= c.spd * dt;
+        if (c.x + c.w < cam.x - 400) c.x = cam.x + viewW / cam.zoom + 200;
+      }
+      for (const m of ambientMotes) {
+        m.x -= m.spd * dt;
+        m.y += Math.sin(levelTime * 1.8 + m.phase) * 14 * dt;
+        if (m.x < -40) m.x = 1640;
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        p.vy += 360 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vrot * dt;
+      }
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const f = popups[i];
+        f.life -= dt;
+        if (f.life <= 0) { popups.splice(i, 1); continue; }
+        f.y -= 55 * dt;
+      }
+      if (bannerTimer > 0) {
+        bannerTimer -= dt;
+        if (bannerTimer <= 0) document.getElementById('bannerOverlay').classList.add('hidden');
+      }
+      if (comboTimer > 0) {
+        comboTimer -= dt;
+        if (comboTimer <= 0) document.getElementById('comboBanner').classList.add('hidden');
+      }
+      if (shakeTime > 0) {
+        shakeTime = Math.max(0, shakeTime - dt);
+        if (!shakeTime) shakeMag = 0;
+      }
+      if (hitstop > 0) {
+        hitstop = Math.max(0, hitstop - dt);
+        return;
+      }
+
+      const STEP = 1 / 120;
+      if (state.mode === 'menu') {
+        accum += dt;
+        while (accum >= STEP) {
+          levelTime += STEP;
+          world.startPad.comp += (0 - world.startPad.comp) * 10 * STEP;
+          if (player.regrabCD > 0) player.regrabCD = Math.max(0, player.regrabCD - STEP);
+          const cand = findNearestAnchor(0);
+          if (!player.anchor && cand && player.x > cand.x - 175 && player.x < cand.x + 25 && player.vy > -160) {
+            attachAnchor(cand);
+          } else if (player.anchor && player.theta > 0.54) {
+            detachAnchor();
+            player.tucked = true;
+          }
+          for (const t of world.trampolines) {
+            if (player.vy >= 0 && Math.abs(player.x - t.x) <= t.w * 0.5 && Math.abs(player.y + player.r - t.y) <= 18) {
+              player.y = t.y - player.r - 8;
+              player.vy = -t.power;
+              player.vx = Math.max(player.vx, 390);
+              t.comp = 1;
+              player.tucked = true;
+            }
+          }
+          if (player.tucked && Math.abs(player.angle) < 0.25 && player.vy > 110) player.tucked = false;
+          if (player.anchor) {
+            const a = player.anchor, L = player.ropeLen;
+            player.omega = clamp((player.omega + (-(GRAV * Math.sin(player.theta)) / L) * STEP) * 0.996, -970 / L, 970 / L);
+            player.theta += player.omega * STEP;
+            player.x = a.x + L * Math.sin(player.theta);
+            player.y = a.y + L * Math.cos(player.theta);
+            const vT = player.omega * L;
+            player.vx = vT * Math.cos(player.theta);
+            player.vy = -vT * Math.sin(player.theta);
+            player.angle = -player.theta;
+          } else {
+            player.vy += GRAV * STEP;
+            player.x += player.vx * STEP;
+            player.y += player.vy * STEP;
+            if (player.tucked) player.angle += 12.2 * STEP;
+            else player.angle *= Math.pow(0.08, STEP);
+          }
+          accum -= STEP;
+        }
+        if (player.y > 760 || player.x > 1680) {
+          loadLevelData(0, false);
+          state.mode = 'menu';
+        }
+      } else if (state.mode === 'respawning') {
+        respawnTimer -= dt;
+        if (respawnTimer <= 0) {
+          state.mode = 'playing';
+          loadLevelData(state.levelIdx, false);
+        }
+      } else if (state.mode === 'playing') {
+        accum += dt;
+        while (accum >= STEP) {
+          if (state.mode === 'playing') stepWorld(STEP);
+          accum -= STEP;
+        }
+      }
+
+      // Panoramic camera with dynamic zoom-out & velocity look-ahead
+      const spd = Math.hypot(player.vx, player.vy);
+      const alt = Math.max(0, 320 - player.y) * 0.00028;
+      const tZoom = clamp(0.98 - Math.max(0, spd - 440) * 0.0004 - alt, 0.80, 0.98);
+      cam.dynZoom += (tZoom - cam.dynZoom) * 5.5 * dt;
+      cam.zoom = (viewH / BASE_H) * cam.dynZoom;
+      const vW = viewW / cam.zoom, vH = viewH / cam.zoom;
+      const lookX = clamp(player.vx * 0.16, -65, 115);
+      cam.x = clamp(cam.x + (player.x - vW * 0.28 + lookX - cam.x) * 8.5 * dt, player.x - vW * 0.76, player.x - vW * 0.16);
+      const focusY = player.anchor ? (player.y * 0.58 + player.anchor.y * 0.42) : (player.y * 0.68 + 380 * 0.32);
+      cam.y = clamp(cam.y + (focusY - vH * 0.54 - cam.y) * 7.5 * dt, player.y - (vH - 135), player.y - 135);
+    }
+
+    // =========================================================================
+    // 7. DETAILED RENDERING PIPELINE (8 PARALLAX WORLDS & SCARF-FREE ACROBAT)
+    // =========================================================================
+    function getTheme(idx) {
+      // WORLD 1 THEMES (Levels 1-20)
+      if (idx < 5) {
+        return {
+          world: 0,
+          top: '#17113b', mid: '#9d174d', bot: '#f59e0b',
+          sun: '#fef08a', sunGlow: 'rgba(251, 191, 36, 0.32)',
+          hill1: '#3b0764', hill1Rim: '#c026d3',
+          hill2: '#581c87', hill2Rim: '#fb923c',
+          cloud: 'rgba(254, 215, 170, 0.22)',
+          mote: 'rgba(253, 224, 71, 0.55)'
+        };
+      }
+      if (idx < 10) {
+        return {
+          world: 1,
+          top: '#050814', mid: '#1e1b4b', bot: '#4c1d95',
+          sun: '#e879f9', sunGlow: 'rgba(192, 132, 252, 0.28)',
+          hill1: '#090d1f', hill1Rim: '#38bdf8',
+          hill2: '#131936', hill2Rim: '#e879f9',
+          cloud: 'rgba(167, 139, 250, 0.14)',
+          mote: 'rgba(56, 189, 248, 0.55)'
+        };
+      }
+      if (idx < 15) {
+        return {
+          world: 2,
+          top: '#0369a1', mid: '#38bdf8', bot: '#e0f2fe',
+          sun: '#ffffff', sunGlow: 'rgba(255, 255, 255, 0.42)',
+          hill1: '#7dd3fc', hill1Rim: '#ffffff',
+          hill2: '#bae6fd', hill2Rim: '#ffffff',
+          cloud: 'rgba(255, 255, 255, 0.55)',
+          mote: 'rgba(255, 255, 255, 0.7)'
+        };
+      }
+      if (idx < 20) {
+        return {
+          world: 3,
+          top: '#020617', mid: '#064e3b', bot: '#0d9488',
+          sun: '#6ee7b7', sunGlow: 'rgba(52, 211, 153, 0.3)',
+          hill1: '#031d1c', hill1Rim: '#10b981',
+          hill2: '#063735', hill2Rim: '#22d3ee',
+          cloud: 'rgba(110, 231, 183, 0.15)',
+          mote: 'rgba(167, 243, 208, 0.6)'
+        };
+      }
+
+      // WORLD 2 THEMES (Levels 21-40)
+      // 21-25: Volcanic Obsidian Core
+      if (idx < 25) {
+        return {
+          world: 4,
+          top: '#120309', mid: '#7f1d1d', bot: '#ea580c',
+          sun: '#fde047', sunGlow: 'rgba(249, 115, 22, 0.42)',
+          hill1: '#1c0a0d', hill1Rim: '#f97316',
+          hill2: '#2d0f14', hill2Rim: '#facc15',
+          cloud: 'rgba(251, 146, 60, 0.16)',
+          mote: 'rgba(253, 224, 71, 0.75)'
+        };
+      }
+      // 26-30: Bioluminescent Abyss
+      if (idx < 30) {
+        return {
+          world: 5,
+          top: '#020817', mid: '#083344', bot: '#0e7490',
+          sun: '#67e8f9', sunGlow: 'rgba(34, 211, 238, 0.34)',
+          hill1: '#041527', hill1Rim: '#06b6d4',
+          hill2: '#08263e', hill2Rim: '#a5f3fc',
+          cloud: 'rgba(103, 232, 249, 0.12)',
+          mote: 'rgba(103, 232, 249, 0.7)'
+        };
+      }
+      // 31-35: Solar Eclipse Zenith
+      if (idx < 35) {
+        return {
+          world: 6,
+          top: '#090714', mid: '#312e81', bot: '#d97706',
+          sun: '#090714', sunGlow: 'rgba(251, 191, 36, 0.55)',
+          eclipseCorona: '#fde047',
+          hill1: '#17142e', hill1Rim: '#fbbf24',
+          hill2: '#252047', hill2Rim: '#fde68a',
+          cloud: 'rgba(253, 230, 138, 0.16)',
+          mote: 'rgba(254, 240, 138, 0.65)'
+        };
+      }
+      // 36-40: Singularity Nexus
+      return {
+        world: 7,
+        top: '#03010a', mid: '#3b0764', bot: '#be185d',
+        sun: '#f472b6', sunGlow: 'rgba(232, 121, 249, 0.42)',
+        hill1: '#0c041c', hill1Rim: '#e879f9',
+        hill2: '#1a0836', hill2Rim: '#38bdf8',
+        cloud: 'rgba(244, 114, 182, 0.14)',
+        mote: 'rgba(232, 121, 249, 0.72)'
+      };
+    }
+
+    function renderBackground(th) {
+      const grad = ctx.createLinearGradient(0, 0, 0, viewH);
+      grad.addColorStop(0, th.top);
+      grad.addColorStop(0.55, th.mid);
+      grad.addColorStop(1, th.bot);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      const sunX = viewW * 0.74 - ((cam.x * 0.02) % 120);
+      const sunY = viewH * 0.22;
+      const halo = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 185);
+      halo.addColorStop(0, th.eclipseCorona || th.sun);
+      halo.addColorStop(0.35, th.sunGlow);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 185, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (th.eclipseCorona) {
+        ctx.strokeStyle = th.eclipseCorona;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = th.sun;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      // World 3 & World 7: Starfield & Cosmic/Aurora Ribbons
+      if (th.world === 3 || th.world === 7) {
+        ctx.fillStyle = '#e2e8f0';
+        for (let i = 0; i < 42; i++) {
+          const sx = ((i * 197 - cam.x * 0.04) % (viewW + 40) + (viewW + 40)) % (viewW + 40);
+          const sy = (i * 83) % (viewH * 0.52);
+          ctx.globalAlpha = 0.35 + 0.55 * Math.abs(Math.sin(levelTime * 2 + i));
+          ctx.fillRect(sx, sy, 2, 2);
+        }
+        ctx.globalAlpha = 1;
+
+        for (let r = 0; r < 2; r++) {
+          const aurGrad = ctx.createLinearGradient(0, viewH * 0.12, 0, viewH * 0.44);
+          aurGrad.addColorStop(0, 'rgba(52, 211, 153, 0)');
+          if (th.world === 7) {
+            aurGrad.addColorStop(0.5, r === 0 ? 'rgba(232, 121, 249, 0.24)' : 'rgba(56, 189, 248, 0.2)');
+          } else {
+            aurGrad.addColorStop(0.5, r === 0 ? 'rgba(52, 211, 153, 0.24)' : 'rgba(34, 211, 238, 0.18)');
+          }
+          aurGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+          ctx.fillStyle = aurGrad;
+          ctx.beginPath();
+          ctx.moveTo(0, viewH * 0.42);
+          for (let x = 0; x <= viewW + 40; x += 40) {
+            const wy = viewH * (0.2 + r * 0.07) + Math.sin(x * 0.008 + levelTime * (1.1 + r * 0.4) + cam.x * 0.001) * 32;
+            ctx.lineTo(x, wy);
+          }
+          ctx.lineTo(viewW, viewH * 0.45);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Drifting Layered Clouds
+      ctx.fillStyle = th.cloud;
+      for (const c of clouds) {
+        const cx = ((c.x - cam.x * 0.14) % (viewW + 420) + (viewW + 420)) % (viewW + 420) - 200;
+        const cy = c.y * (viewH / 900);
+        drawRoundRect(ctx, cx, cy, c.w, c.h, c.h * 0.5);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx + c.w * 0.3, cy, c.h * 0.62, 0, Math.PI * 2);
+        ctx.arc(cx + c.w * 0.62, cy - 3, c.h * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Multi-Layer Parallax Silhouettes
+      [
+        { f: 0.14, col: th.hill1, rim: th.hill1Rim, y: viewH * 0.64, detail: false },
+        { f: 0.28, col: th.hill2, rim: th.hill2Rim, y: viewH * 0.77, detail: true }
+      ].forEach(layer => {
+        const step = 150;
+        const s0 = Math.floor((cam.x * layer.f) / step) - 2;
+        const cnt = Math.ceil(viewW / step) + 5;
+
+        ctx.fillStyle = layer.col;
+        ctx.strokeStyle = layer.rim;
+        ctx.lineWidth = layer.detail ? 2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-40, viewH + 20);
+
+        const buildingRects = [];
+        for (let i = 0; i < cnt; i++) {
+          const idx = s0 + i;
+          const sx = idx * step - cam.x * layer.f;
+          const seed = Math.abs(Math.sin(idx * 12.9898) * 43758.5453) % 1;
+          const h = 55 + seed * 135;
+
+          if (th.world === 1) {
+            const bw = step - 14;
+            ctx.lineTo(sx, layer.y - h);
+            ctx.lineTo(sx + bw, layer.y - h);
+            ctx.lineTo(sx + bw, layer.y - h * 0.32);
+            ctx.lineTo(sx + step, layer.y - h * 0.32);
+            if (layer.detail) buildingRects.push({ x: sx, y: layer.y - h, w: bw, h: h + 160, seed });
+          } else if (th.world === 2) {
+            ctx.lineTo(sx + step * 0.18, layer.y - h * 0.65);
+            ctx.lineTo(sx + step * 0.35, layer.y - h);
+            ctx.lineTo(sx + step * 0.65, layer.y - h);
+            ctx.lineTo(sx + step * 0.82, layer.y - h * 0.65);
+            ctx.lineTo(sx + step, layer.y - h * 0.25);
+          } else {
+            ctx.lineTo(sx + step * 0.48, layer.y - h);
+            ctx.lineTo(sx + step, layer.y - h * 0.25);
+          }
+        }
+        ctx.lineTo(viewW + 40, viewH + 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 0.45;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        if (th.world === 1 && layer.detail) {
+          for (const b of buildingRects) {
+            ctx.fillStyle = b.seed > 0.5 ? 'rgba(56, 189, 248, 0.35)' : 'rgba(232, 121, 249, 0.32)';
+            for (let wy = b.y + 14; wy < viewH - 20; wy += 20) {
+              for (let wx = b.x + 12; wx < b.x + b.w - 14; wx += 18) {
+                if (((wx + wy) % 3) !== 0) ctx.fillRect(wx, wy, 7, 10);
+              }
+            }
+          }
+        }
+      });
+
+      // Atmospheric Floating Motes
+      ctx.fillStyle = th.mote;
+      for (const m of ambientMotes) {
+        const mx = ((m.x - cam.x * 0.35) % (viewW + 80) + (viewW + 80)) % (viewW + 80) - 40;
+        const my = m.y * (viewH / 900);
+        ctx.beginPath();
+        ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawDetailedPad(x, y, w, comp, topCol, accentCol) {
+      const hw = w * 0.5;
+      const py = y + comp * 10;
+
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 3.5;
+      for (const ox of [-hw * 0.55, hw * 0.55]) {
+        ctx.beginPath();
+        ctx.moveTo(x + ox - 6, y + 18);
+        ctx.lineTo(x + ox + 6, (y + 18 + py) * 0.5);
+        ctx.lineTo(x + ox - 6, py + 4);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#0f172a';
+      drawRoundRect(ctx, x - hw, y + 14, w, 10, 5);
+      ctx.fill();
+
+      const grad = ctx.createLinearGradient(0, py - 10, 0, py + 6);
+      grad.addColorStop(0, accentCol);
+      grad.addColorStop(1, topCol);
+      ctx.fillStyle = grad;
+      drawRoundRect(ctx, x - hw, py - 10, w, 14, 7);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x - hw + 8, py - 7);
+      ctx.lineTo(x + hw - 8, py - 7);
+      ctx.stroke();
+    }
+
+    function drawDetailedStar(x, y, r, rot) {
+      ctx.save();
+      ctx.translate(x, y);
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 2.2);
+      glow.addColorStop(0, 'rgba(253, 224, 71, 0.55)');
+      glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(rot);
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#fef9c3';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.46;
+        const a = (i * Math.PI) / 5 - Math.PI * 0.5;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // CLEAN ARTICULATED ACROBAT (ZERO SCARF / ZERO YELLOW TRAIL) + AIRBORNE SAFE-LANDING ARC
+    function drawAcrobat(skin) {
+      // Subtle airborne upright landing indicator beneath the acrobat
+      if (!player.anchor && state.mode === 'playing') {
+        const safe = Math.abs(player.angle) <= (65 * Math.PI) / 180;
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.strokeStyle = safe ? 'rgba(52, 211, 153, 0.65)' : 'rgba(248, 113, 113, 0.65)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, Math.PI * 0.25, Math.PI * 0.75);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.angle);
+      ctx.scale(player.sx, player.sy);
+
+      if (player.tucked) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, -0.8, 1.4);
+        ctx.stroke();
+
+        ctx.fillStyle = skin.suit;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = skin.trim;
+        ctx.stroke();
+
+        ctx.fillStyle = skin.visor;
+        drawRoundRect(ctx, 2, -6, 11, 8, 4);
+        ctx.fill();
+      } else {
+        // Articulated Legs & Boots
+        ctx.strokeStyle = skin.suit;
+        ctx.lineWidth = 5.5;
+        ctx.lineCap = 'round';
+        const legSpread = player.anchor ? 5 : Math.min(7, Math.abs(player.vy) * 0.008);
+        ctx.beginPath();
+        ctx.moveTo(-4, 7);
+        ctx.lineTo(-5 - legSpread * 0.5, 19);
+        ctx.moveTo(4, 7);
+        ctx.lineTo(5 + legSpread * 0.5, 19);
+        ctx.stroke();
+
+        ctx.fillStyle = skin.trim;
+        drawRoundRect(ctx, -9 - legSpread * 0.5, 17, 7, 4.5, 2);
+        ctx.fill();
+        drawRoundRect(ctx, 2 + legSpread * 0.5, 17, 7, 4.5, 2);
+        ctx.fill();
+
+        // Torso & Chest Accent
+        ctx.fillStyle = skin.suit;
+        drawRoundRect(ctx, -7.5, -6, 15, 16, 6);
+        ctx.fill();
+        ctx.fillStyle = skin.accent;
+        drawRoundRect(ctx, -4.5, -1, 9, 4, 2);
+        ctx.fill();
+
+        // Articulated Arms (reaching toward grapple anchor or waving mid-air)
+        ctx.strokeStyle = skin.suit;
+        ctx.lineWidth = 4.8;
+        ctx.beginPath();
+        if (player.anchor) {
+          ctx.moveTo(-5, -3);
+          ctx.lineTo(-2, -18);
+          ctx.moveTo(5, -3);
+          ctx.lineTo(3, -19);
+        } else {
+          const wave = Math.sin(levelTime * 12) * 3;
+          ctx.moveTo(-6, -3);
+          ctx.lineTo(-14, -9 + wave);
+          ctx.moveTo(6, -3);
+          ctx.lineTo(14, -9 - wave);
+        }
+        ctx.stroke();
+
+        // Helmet & Glowing Visor
+        ctx.fillStyle = skin.suit;
+        ctx.beginPath();
+        ctx.arc(0, -12, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = skin.trim;
+        ctx.stroke();
+
+        ctx.fillStyle = skin.visor;
+        drawRoundRect(ctx, 1, -15.5, 8.5, 6.2, 3);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // CLEAN SKIN SHOP MINI-CANVAS AVATAR (ONLY CENTERED ACROBAT—NO SCARF, NO ROPE, NO LINES)
+    function renderSkinAvatarCanvas(canvasEl, skin) {
+      if (!canvasEl || !skin) return;
+      const sctx = canvasEl.getContext('2d');
+      if (!sctx) return;
+      const size = 96;
+      canvasEl.width = size;
+      canvasEl.height = size;
+      sctx.clearRect(0, 0, size, size);
+
+      sctx.save();
+      sctx.translate(size * 0.5, size * 0.56);
+      sctx.scale(1.38, 1.38);
+
+      // Legs & Boots
+      sctx.strokeStyle = skin.suit;
+      sctx.lineWidth = 5.5;
+      sctx.lineCap = 'round';
+      sctx.beginPath();
+      sctx.moveTo(-4, 7);
+      sctx.lineTo(-6, 19);
+      sctx.moveTo(4, 7);
+      sctx.lineTo(6, 19);
+      sctx.stroke();
+
+      sctx.fillStyle = skin.trim;
+      drawRoundRect(sctx, -10, 17, 7, 4.5, 2);
+      sctx.fill();
+      drawRoundRect(sctx, 3, 17, 7, 4.5, 2);
+      sctx.fill();
+
+      // Torso & Chest Stripe
+      sctx.fillStyle = skin.suit;
+      drawRoundRect(sctx, -7.5, -6, 15, 16, 6);
+      sctx.fill();
+      sctx.fillStyle = skin.accent;
+      drawRoundRect(sctx, -4.5, -1, 9, 4, 2);
+      sctx.fill();
+
+      // Arms
+      sctx.strokeStyle = skin.suit;
+      sctx.lineWidth = 4.6;
+      sctx.beginPath();
+      sctx.moveTo(-6, -3);
+      sctx.lineTo(-13, 3);
+      sctx.moveTo(6, -3);
+      sctx.lineTo(13, -8);
+      sctx.stroke();
+
+      // Helmet & Glowing Visor
+      sctx.fillStyle = skin.suit;
+      sctx.beginPath();
+      sctx.arc(0, -12, 8.5, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.lineWidth = 1.8;
+      sctx.strokeStyle = skin.trim;
+      sctx.stroke();
+
+      sctx.fillStyle = skin.visor;
+      drawRoundRect(sctx, 1, -15.5, 8.5, 6.2, 3);
+      sctx.fill();
+
+      sctx.restore();
+    }
+
+    function renderScene() {
+      const th = getTheme(state.levelIdx);
+      const skin = getActiveSkin();
+      renderBackground(th);
+
+      ctx.save();
+      const sx = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
+      const sy = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-cam.x + sx, -cam.y + sy);
+
+      // Gravity Inversion Zones
+      for (const gz of world.gravityZones) {
+        const gGrad = ctx.createLinearGradient(0, gz.y, 0, gz.y + gz.h);
+        gGrad.addColorStop(0, 'rgba(192, 132, 252, 0.28)');
+        gGrad.addColorStop(0.5, 'rgba(126, 34, 206, 0.14)');
+        gGrad.addColorStop(1, 'rgba(192, 132, 252, 0.28)');
+        ctx.fillStyle = gGrad;
+        drawRoundRect(ctx, gz.x, gz.y, gz.w, gz.h, 18);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(216, 180, 254, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#e9d5ff';
+        ctx.font = '800 13px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('▲ ANTI-GRAVITY FIELD ▲', gz.x + gz.w * 0.5, gz.y + 24);
+      }
+
+      // Wind Tunnels
+      for (const w of world.winds) {
+        const up = w.forceY < 0;
+        const wGrad = ctx.createLinearGradient(0, w.y, 0, w.y + w.h);
+        wGrad.addColorStop(0, up ? 'rgba(56, 189, 248, 0.04)' : 'rgba(251, 146, 60, 0.24)');
+        wGrad.addColorStop(1, up ? 'rgba(56, 189, 248, 0.26)' : 'rgba(251, 146, 60, 0.04)');
+        ctx.fillStyle = wGrad;
+        drawRoundRect(ctx, w.x, w.y, w.w, w.h, 14);
+        ctx.fill();
+        ctx.strokeStyle = up ? 'rgba(125, 211, 252, 0.65)' : 'rgba(253, 186, 116, 0.65)';
+        ctx.lineWidth = 2.5;
+        for (let i = 0; i < 6; i++) {
+          const lx = w.x + 22 + ((i * 29) % Math.max(24, w.w - 44));
+          const prog = (levelTime * 1.9 + i * 0.23) % 1;
+          const ly = up ? w.y + w.h - prog * w.h : w.y + prog * w.h;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx, ly + (up ? 34 : -34));
+          ctx.stroke();
+        }
+      }
+
+      // Magnetic Repulsor Mines
+      for (const rp of world.repulsors) {
+        const pulse = 0.88 + 0.12 * Math.sin(levelTime * 6);
+        const fGrad = ctx.createRadialGradient(rp.x, rp.y, rp.coreR, rp.x, rp.y, rp.fieldR * pulse);
+        fGrad.addColorStop(0, 'rgba(232, 121, 249, 0.42)');
+        fGrad.addColorStop(1, 'rgba(232, 121, 249, 0)');
+        ctx.fillStyle = fGrad;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.fieldR * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(240, 171, 252, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.fieldR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#581c87';
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.coreR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#f0abfc';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Start Pad & Trampolines
+      drawDetailedPad(world.startPad.x, world.startPad.y, world.startPad.w, world.startPad.comp, '#0284c7', '#7dd3fc');
+      ctx.fillStyle = '#e0f2fe';
+      ctx.font = '900 10px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('START', world.startPad.x, world.startPad.y + 34);
+
+      for (const t of world.trampolines) {
+        drawDetailedPad(t.x, t.y, t.w, t.comp, '#059669', '#6ee7b7');
+      }
+
+      // 45-degree Pinball Bumpers
+      for (const b of world.bumpers) {
+        const rad = b.r + b.pulse * 8;
+        ctx.fillStyle = 'rgba(232, 121, 249, 0.25)';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, rad + 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bGrad = ctx.createRadialGradient(b.x - 8, b.y - 8, 4, b.x, b.y, rad);
+        bGrad.addColorStop(0, '#f5d0fe');
+        bGrad.addColorStop(0.5, '#d946ef');
+        bGrad.addColorStop(1, '#701a75');
+        ctx.fillStyle = bGrad;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Breakable Faceted Crystal Glass Walls
+      for (const g of world.glassWalls) {
+        if (g.broken) continue;
+        const gGrad = ctx.createLinearGradient(g.x, g.y, g.x + g.w, g.y + g.h);
+        gGrad.addColorStop(0, 'rgba(186, 230, 253, 0.65)');
+        gGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.35)');
+        gGrad.addColorStop(1, 'rgba(14, 165, 233, 0.6)');
+        ctx.fillStyle = gGrad;
+        drawRoundRect(ctx, g.x, g.y, g.w, g.h, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let fy = g.y + 20; fy < g.y + g.h - 20; fy += 48) {
+          ctx.moveTo(g.x + 3, fy);
+          ctx.lineTo(g.x + g.w - 3, fy + 22);
+        }
+        ctx.stroke();
+      }
+
+      // Mid-Air Switch Orbs
+      for (const sw of world.switches) {
+        const col = sw.hit ? '#34d399' : '#fbbf24';
+        ctx.fillStyle = sw.hit ? 'rgba(52, 211, 153, 0.25)' : 'rgba(251, 191, 36, 0.3)';
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r + 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '900 13px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sw.hit ? '✓' : '⚡', sw.x, sw.y + 1);
+        ctx.textBaseline = 'alphabetic';
+      }
+
+      // Locked Laser Gates
+      for (const lg of world.laserGates) {
+        ctx.fillStyle = '#334155';
+        drawRoundRect(ctx, lg.x - 4, lg.y - 10, lg.w + 8, 12, 4);
+        ctx.fill();
+        drawRoundRect(ctx, lg.x - 4, lg.y + lg.h - 2, lg.w + 8, 12, 4);
+        ctx.fill();
+        if (!lg.open) {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.42)';
+          ctx.fillRect(lg.x, lg.y, lg.w, lg.h);
+          ctx.strokeStyle = '#fca5a5';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(lg.x, lg.y, lg.w, lg.h);
+        }
+      }
+
+      // Directional Boost Rings
+      for (const br of world.boostRings) {
+        ctx.save();
+        ctx.translate(br.x, br.y);
+        ctx.rotate(br.angle);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 14, br.r, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-10, -10);
+        ctx.lineTo(12, 0);
+        ctx.lineTo(-10, 10);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Wormhole Portal Pairs
+      for (const pt of world.portals) {
+        [
+          { x: pt.x1, y: pt.y1, c1: '#22d3ee', c2: '#0284c7', dir: 1 },
+          { x: pt.x2, y: pt.y2, c1: '#fb923c', c2: '#c2410c', dir: -1 }
+        ].forEach(node => {
+          ctx.save();
+          ctx.translate(node.x, node.y);
+          ctx.rotate(levelTime * 3.5 * node.dir);
+          const pGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, pt.r);
+          pGrad.addColorStop(0, '#ffffff');
+          pGrad.addColorStop(0.5, node.c1);
+          pGrad.addColorStop(1, node.c2);
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([8, 6]);
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+
+      // Timed Pulsing Lasers
+      for (const pl of world.pulsingLasers) {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(pl.x1, pl.y1, 9, 0, Math.PI * 2);
+        ctx.arc(pl.x2, pl.y2, 9, 0, Math.PI * 2);
+        ctx.fill();
+        if (pl.state === 'warning') {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([7, 7]);
+          ctx.beginPath();
+          ctx.moveTo(pl.x1, pl.y1);
+          ctx.lineTo(pl.x2, pl.y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (pl.state === 'active') {
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+          ctx.lineWidth = 14;
+          ctx.beginPath();
+          ctx.moveTo(pl.x1, pl.y1);
+          ctx.lineTo(pl.x2, pl.y2);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
+      }
+
+      // Rotating Multi-Beam Laser Hubs
+      for (const rl of world.rotatingLasers) {
+        const arms = rl.arms || 2;
+        for (let k = 0; k < arms; k++) {
+          const ang = rl.angle + (k * Math.PI * 2) / arms;
+          const ex = rl.x + Math.cos(ang) * rl.len;
+          const ey = rl.y + Math.sin(ang) * rl.len;
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+          ctx.lineWidth = 13;
+          ctx.beginPath();
+          ctx.moveTo(rl.x, rl.y);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(rl.x, rl.y, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Swinging Spiked Wrecking Balls
+      for (const wb of world.wreckingBalls) {
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(wb.px, wb.py);
+        ctx.lineTo(wb.x, wb.y);
+        ctx.stroke();
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(wb.px, wb.py, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(wb.x, wb.y, wb.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        for (let s = 0; s < 8; s++) {
+          const a = (s * Math.PI) / 4 + levelTime * 1.4;
+          ctx.beginPath();
+          ctx.moveTo(wb.x + Math.cos(a) * wb.r, wb.y + Math.sin(a) * wb.r);
+          ctx.lineTo(wb.x + Math.cos(a) * (wb.r + 8), wb.y + Math.sin(a) * (wb.r + 8));
+          ctx.stroke();
+        }
+      }
+
+      // Patrolling Track Sawblades
+      for (const sb of world.sawblades) {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(sb.x1, sb.y1);
+        ctx.lineTo(sb.x2, sb.y2);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(sb.x, sb.y);
+        ctx.rotate(levelTime * 12);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const rad = i % 2 === 0 ? sb.r + 6 : sb.r - 4;
+          const a = (i * Math.PI) / 8;
+          if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Static Spikes & Laser Blocks
+      for (const h of world.hazards) {
+        ctx.fillStyle = '#7f1d1d';
+        drawRoundRect(ctx, h.x, h.y, h.w, h.h, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Chasing Laser Wall (Level 20)
+      if (world.chaser) {
+        const cx = world.chaser.x;
+        const cGrad = ctx.createLinearGradient(cx - 120, 0, cx + 18, 0);
+        cGrad.addColorStop(0, 'rgba(239, 68, 68, 0.05)');
+        cGrad.addColorStop(0.85, 'rgba(239, 68, 68, 0.65)');
+        cGrad.addColorStop(1, '#ffffff');
+        ctx.fillStyle = cGrad;
+        ctx.fillRect(cx - 120, cam.y - 100, 138, viewH / cam.zoom + 300);
+      }
+
+      // Collectible Golden Stars
+      for (const s of world.stars) {
+        if (!s.got) drawDetailedStar(s.x, s.y + Math.sin(levelTime * 4 + s.x) * 4, 15, levelTime * 1.4);
+      }
+
+      // Checkered Finish Platform with Fluttering Flag
+      const f = world.finish;
+      const fhw = f.w * 0.5;
+      const pGrad = ctx.createLinearGradient(0, f.y, 0, f.y + 240);
+      pGrad.addColorStop(0, '#1e293b');
+      pGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(f.x - fhw + 6, f.y + 14, f.w - 12, 220);
+
+      const sq = 12;
+      const cols = Math.floor(f.w / sq);
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < 2; r++) {
+          ctx.fillStyle = (c + r) % 2 === 0 ? '#ffffff' : '#0f172a';
+          ctx.fillRect(f.x - fhw + c * sq, f.y + r * 7, sq, 7);
+        }
+      }
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(f.x - fhw, f.y, f.w, 14);
+
+      const flagX = f.x + fhw - 10;
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(flagX, f.y);
+      ctx.lineTo(flagX, f.y - 44);
+      ctx.stroke();
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.moveTo(flagX, f.y - 44);
+      ctx.lineTo(flagX + 26, f.y - 36 + Math.sin(levelTime * 7) * 3);
+      ctx.lineTo(flagX, f.y - 28);
+      ctx.closePath();
+      ctx.fill();
+
+      // Mechanical Rotating Grapple Anchors
+      for (const a of world.anchors) {
+        if (a.broken) continue;
+        if (a.moveX) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(a.bx - a.moveX, a.by);
+          ctx.lineTo(a.bx + a.moveX, a.by);
+          ctx.stroke();
+        }
+        if (a.orbitR > 0) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(a.bx, a.by, a.orbitR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        const isTarget = player.targetAnchor === a || player.anchor === a;
+        let ringCol = '#38bdf8';
+        if (a.type === 'boost') ringCol = '#fb923c';
+        else if (a.type === 'fragile') ringCol = '#ef4444';
+        else if (a.type === 'shock') {
+          ringCol = a.shockState === 'active' ? '#ef4444' : a.shockState === 'warning' ? '#facc15' : '#2dd4bf';
+        }
+
+        if (isTarget) {
+          ctx.strokeStyle = ringCol;
+          ctx.globalAlpha = 0.35;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 8]);
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, GRAPPLE_R, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.save();
+        ctx.translate(a.x, a.y);
+        ctx.rotate(levelTime * (a.type === 'boost' ? 3.2 : 1.4));
+        ctx.strokeStyle = ringCol;
+        ctx.lineWidth = 4;
+        for (let seg = 0; seg < 4; seg++) {
+          const sa = (seg * Math.PI) / 2 + 0.18;
+          ctx.beginPath();
+          ctx.arc(0, 0, 21, sa, sa + Math.PI * 0.32);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = ringCol;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (a.type === 'shock' && a.shockState === 'active') {
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 2.5;
+          for (let z = 0; z < 6; z++) {
+            const za = (z * Math.PI) / 3 + levelTime * 9;
+            ctx.beginPath();
+            ctx.moveTo(a.x + Math.cos(za) * 14, a.y + Math.sin(za) * 14);
+            ctx.lineTo(a.x + Math.cos(za + 0.25) * 34, a.y + Math.sin(za + 0.25) * 34);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Elastic Grapple Tether
+      if (player.anchor && !player.anchor.broken) {
+        const a = player.anchor;
+        const tetherCol = a.type === 'boost' ? '#fb923c' : a.type === 'fragile' ? '#f87171' : '#38bdf8';
+        ctx.strokeStyle = tetherCol;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(player.x, player.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      // Predictive Dotted Launch Trajectory Arc: ONLY in Levels 1-4 (state.levelIdx < 4)
+      if (player.anchor && state.mode === 'playing' && state.levelIdx < 4) {
+        const rel = getReleaseVel(player.anchor);
+        let px = player.x, py = player.y, pvx = rel.vx, pvy = rel.vy;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        for (let i = 0; i < 16; i++) {
+          const stepT = 0.045;
+          pvy += GRAV * stepT;
+          px += pvx * stepT;
+          py += pvy * stepT;
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1.8, 3.8 - i * 0.14), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Particles & Floating Popups
+      for (const p of particles) {
+        ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+        ctx.fillStyle = p.col;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        if (p.shape === 'shard') {
+          ctx.beginPath();
+          ctx.moveTo(-p.r, -p.r * 0.6);
+          ctx.lineTo(p.r, 0);
+          ctx.lineTo(-p.r * 0.4, p.r);
+          ctx.closePath();
+          ctx.fill();
+        } else if (p.shape === 'confetti') {
+          ctx.fillRect(-p.r, -p.r * 0.5, p.r * 2, p.r);
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+
+      if (state.mode !== 'respawning') drawAcrobat(skin);
+
+      for (const f of popups) {
+        ctx.globalAlpha = clamp(f.life, 0, 1);
+        ctx.fillStyle = f.col;
+        ctx.font = '900 15px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(f.text, f.x, f.y);
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 8. BOOT & MAIN ANIMATION LOOP
+    // =========================================================================
+    let lastTs = 0;
+    function gameLoop(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = (ts - lastTs) / 1000;
+      lastTs = ts;
+      updateFrame(dt);
+      renderScene();
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.addEventListener('load', () => {
+      Poki.init();
+      updateMenuLabels();
+      loadLevelData(0, false);
+      state.mode = 'menu';
+      syncCanvasInputMode();
+      requestAnimationFrame(gameLoop);
+    });
+  </script>
+</body>
+</html>
